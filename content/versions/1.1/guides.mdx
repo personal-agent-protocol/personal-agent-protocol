@@ -233,7 +233,8 @@ domain is the one the user means, show the domain with the name.
 A company's `organization.logo_uri` helps the user recognize it. Show the logo next to the
 company's name and domain, never in place of the domain, because any company can use another's
 logo. Fetch it as you fetch other metadata ([guides](#both-fetching)) and serve your own copy,
-rather than having the user's device load it from the company.
+rather than having the user's device load it from the company. When a company lists no logo, or it
+doesn't load, show the name and domain without it, or with a placeholder you draw from the name.
 
 ### Versions {#agent-versions}
 
@@ -727,6 +728,10 @@ If your bot defenses block personal agents, plan operator recognition alongside 
 capabilities you choose. [Operator signatures](#both-operator-signatures) provide compatibility
 with existing defenses; an edge that verifies delegated Session JWTs can recognize the client
 directly. Recognition is separate from your decision to accept the client and authorize its work.
+
+List your logo in `organization.logo_uri` ([3.1](/docs/spec#fields)): a square PNG or JPEG of at
+least 512 × 512 pixels, served over HTTPS. An existing square logo, such as your site icon, works.
+Personal agents serve their own copy and resize it.
 
 ### Serving several versions {#company-versions}
 

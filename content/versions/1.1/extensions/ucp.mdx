@@ -420,7 +420,11 @@ Kettle & Leaf sells tea at `kettleandleaf.example`.
 ```json label="GET https://kettleandleaf.example/.well-known/poppy.json"
 {
   "protocol_version": "1.1",
-  "organization": { "name": "Kettle & Leaf", "domain": "kettleandleaf.example" },
+  "organization": {
+    "name": "Kettle & Leaf",
+    "domain": "kettleandleaf.example",
+    "logo_uri": "https://kettleandleaf.example/logo.png"
+  },
   "auth": {
     "scopes": {
       "dev.ucp.shopping.catalog.search:read": "Personalized search results, from your preferences and past orders. Not needed to search the catalog",
