@@ -66,6 +66,24 @@ MUST NOT list a task both here and in `excluded_tasks`.
 
 ### Minor changes {#v1-1-minor}
 
+<Change title="Terms of service links" sections="3.1, 7, 8.1, guides#agent-interfaces, guides#company-api-descriptions">
+
+An entry in `apis` or `agent.protocols` can link its terms of service in an optional `tos_uri`,
+such as a provider's AI terms or an API's usage terms. Linking it informs the User and isn't
+acceptance. When an API also publishes `info.termsOfService` or `resource_tos_uri`, `tos_uri`
+should be the same URL. A Personal Agent doesn't have to ask the User first, and when it does, it
+should link the terms.
+
+The terms belong to each entry rather than to `organization`, because entries can reach services
+and agents that other providers run under their own terms. The name follows OAuth client metadata
+([RFC 7591](https://www.rfc-editor.org/rfc/rfc7591#section-2) §2), and the meaning follows
+`resource_tos_uri` ([RFC 9728](https://www.rfc-editor.org/rfc/rfc9728#section-2) §2), which only
+points to the document. The field is only a URL, because `poppy.json` is the same for every User, so
+a sentence from the Company couldn't be translated for each User or trusted as the Personal Agent's
+own words.
+
+</Change>
+
 <Change title="`offline_access`" sections="4.4, 4.7, 4.8, 11">
 
 Some authorization servers issue a refresh token only when the request includes the
