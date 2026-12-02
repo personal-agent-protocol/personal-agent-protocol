@@ -54,17 +54,19 @@ MUST NOT list a task both here and in `excluded_tasks`.
 
 <Change title="Verification codes across interfaces" sections="Verification Codes">
 
-The optional Verification Codes extension supports standalone account verification under the
-Company's existing authorization and approval rules. Requests use optional display and format hints;
-the Company's verifier validates the code. It carries requests and code submissions through APIs,
-MCP tools, conversations, and joined browsers. Conversations nest `verification`, `submission`,
-`verified`, or `failed` in message extensions; MCP uses structured results and call metadata.
-APIs accept submissions in `Poppy-Verification-Submission`. Only websites add an endpoint: the
-browser receives a Session-bound reference, and the Personal Agent looks up and submits the code
-outside the browser. Wrong codes reuse the request; expiry or exhausted attempts return a terminal
-failure. Expiry and attempt counts are optional metadata enforced by the Company's verifier.
-Resends require explicit User intent. The Personal Agent collects codes through trusted
-UI, outside its model context. Codes preserve casing and leading zeroes, and submissions are redacted.
+The optional Verification Codes extension verifies account access; it does not approve transactions
+or operations. It carries requests and code submissions through APIs, MCP tools, conversations,
+and joined browsers. Requests use optional display and format hints; the Company's verifier
+validates codes and enforces expiry and attempt limits, whose metadata is optional.
+Conversations nest `verification`, `submission`, `verified`, or `failed` in message extensions;
+MCP uses structured results and call metadata. APIs accept `Poppy-Verification-Submission`;
+a code-bearing request has its own idempotency key or none. Only websites add an endpoint.
+Website verification is bound to the Session, account, and blocked request, expires, and is used once.
+Browsers retaining their own website login use the website's verification flow.
+Wrong codes reuse the pending request; expiry or exhausted attempts are terminal. Explicit resends
+replace the request ID; code issuance and API/MCP resend commands are outside this extension.
+The Personal Agent collects codes through trusted UI, outside its model context. Codes preserve
+casing and leading zeroes, and submissions are redacted.
 
 </Change>
 

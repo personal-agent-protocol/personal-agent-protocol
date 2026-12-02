@@ -165,7 +165,7 @@ const TABS: TabInfo[] = [
                 navTitle: "Verification Codes",
                 title: "Personal Agent Protocol: Verification Codes extension",
                 description:
-                    "Standalone verification requests across APIs, MCP, conversations, and websites, with trusted code collection outside the personal agent's model context.",
+                    "Account verification across APIs, MCP, conversations, and websites, with trusted code collection outside the personal agent's model context.",
                 outlineDepth: 2,
             },
         ],

@@ -2,13 +2,13 @@
 
 ## 1. Introduction {#intro}
 
-A Company can request a verification code in an API, MCP, conversation, or browser response.
-The Personal Agent collects it through trusted UI and submits it outside its model context.
+This extension supports account verification through APIs, MCP, conversations, and websites.
+Successful verification does not itself approve a transaction or operation. The Company's existing
+authorization and approval rules still apply.
+
+The Personal Agent collects the code through trusted UI and submits it outside its model context.
 APIs, MCP, and conversations use their existing request paths. Websites use an advertised endpoint
 so the code never passes through the browser.
-
-Companies can use this standalone flow to verify account access. Verification does not itself
-approve a transaction; the Company's existing authorization and approval rules still apply.
 
 This page defines version 1 of the `verification-codes` extension. It uses the terms in the
 [specification](/docs/spec).
@@ -107,12 +107,16 @@ Poppy-Session: eyJ0eXAiOiJwb3BweS1zZXNzaW9uK2p3dCIs…
 Poppy-Version: 1.1
 Poppy-Extensions: "verification-codes";v="1"
 Content-Type: application/json
-Idempotency-Key: 9a3d7b2e-5c1f-4e8a-b6d0-2f7c4a1e9b3d
 Cache-Control: no-store
 Poppy-Verification-Submission: request_id="vfy_3Hq8", code="0A2bC5"
 
 { "item_id": "itm_4Qa", "replacement_sku": "stormline-insulated-m" }
 ```
+
+An `Idempotency-Key` from the original request does not carry over: the code-bearing request has its
+own, or none, as in the example. Network retries MUST preserve the submission and its
+`Idempotency-Key`, if present. The Personal Agent MUST NOT automatically retry a non-idempotent
+code-bearing API request without a key supported by that API.
 
 ### MCP {#delivery-mcp}
 
@@ -206,13 +210,17 @@ On success, the Company MUST include `verified` in its reply's `extensions["veri
 { "verified": { "request_id": "vfy_3Hq8" } }
 ```
 
-The Personal Agent stops collecting codes and closes the prompt for that request.
+The Personal Agent stops collecting codes and closes the prompt for that request. Verification
+establishes account access within that conversation under the Company's normal authorization rules;
+it does not approve any transaction or operation.
 
 ### Websites {#delivery-websites}
 
-A website uses this binding for a browser joined to a Session ([spec 6](/docs/spec#web-browsing)),
-using the extensions declared when it joined. It performs no action and returns HTTP 403 with
-the Session's `sid` and an opaque reference in a response header:
+A website uses this binding only for a browser joined to a Session ([spec 6](/docs/spec#web-browsing))
+whose account context comes from that Session, using the extensions declared when it joined.
+A browser that keeps its own website login uses the website's own verification flow.
+The website performs no action and returns HTTP 403 with the Session's `sid` and an opaque reference
+in a response header:
 
 ```http label="Response: Company → Personal Agent's browser"
 HTTP/1.1 403 Forbidden
@@ -236,8 +244,9 @@ Cache-Control: no-store
 ```
 
 The endpoint checks the Session and token as an API does ([spec 7](/docs/spec#apis)), and binds
-the reference to that Session, account context, and blocked action. It returns the same HTTP 403
-JSON response as the API binding. Unknown or wrong-owner references return HTTP 400 `invalid_request`.
+the reference to that Session, account context, and blocked browser request's method, target URI,
+and content. It returns the same HTTP 403 JSON response as the API binding. Unknown or wrong-owner
+references return HTTP 400 `invalid_request`.
 
 The Personal Agent sends the same request again with the submission header, as at an API:
 
@@ -253,12 +262,15 @@ Poppy-Verification-Submission: request_id="vfy_3Hq8", code="0A2bC5"
 { "ref": "vfy_3Hq8" }
 ```
 
-On success, the Company records verification for that Session and blocked action and returns
-HTTP 204; it performs no action at this endpoint. Repeating either endpoint request after success
+On success, the Company records verification for that Session, account context, and blocked request
+and returns HTTP 204; it performs no action at this endpoint. Repeating either endpoint request after success
 returns HTTP 204 without checking the code again. The browser then resumes through the website,
-such as with a Continue button, without receiving the code. The website checks the recorded
-verification before performing the blocked action. Actions that cannot safely resume use the
-website's own verification flow instead.
+such as with a Continue button, without receiving the code.
+
+The Company MUST give the record an expiry, no later than the request's `expires_at` when provided.
+Before performing the blocked request, the website MUST check the recorded verification's bindings
+and expiry, and consume it for one matching request. Endpoint retries MUST NOT renew or recreate
+the record. Requests that cannot safely resume use the website's own verification flow instead.
 
 The headers above are Dictionary Structured Fields ([RFC 9651](https://www.rfc-editor.org/rfc/rfc9651)).
 `sid` and `ref` are Strings; `ref` has 1–2048 characters from A–Z, a–z, 0–9, `-`, `_`, and `.`.
@@ -268,10 +280,11 @@ Submission values are Strings, or Display Strings when needed. Unknown members a
 
 A wrong code returns the verification request through the same binding, with the same `request_id`
 while it remains valid and optional `attempts_remaining`. Retrying without a submission reuses the
-pending request; it MUST NOT resend a code. Resending a delivered code requires an explicit User
-request through the Company's existing flow, issues a new `request_id`, and invalidates the old one.
+pending request; it MUST NOT resend a code. A resend requires an explicit User request,
+issues a new `request_id`, and invalidates the old one.
 
 An expired or exhausted request returns a terminal failure, not another verification request.
+Repeating the original request MUST NOT reactivate that `request_id` or implicitly resend a code.
 APIs and the website endpoint return HTTP 403 with:
 
 ```json label="Terminal failure: Company → Personal Agent"
@@ -283,6 +296,10 @@ MCP returns `isError: true` with those members in `structuredContent`. Conversat
 The Personal Agent stops collecting codes for that request. Unknown or wrong-owner submissions
 return `invalid_request` instead.
 
+Code issuance and resending are outside this extension. A User can request another code through
+normal conversation or a Company-documented capability, if available. This version defines no API
+or MCP resend command.
+
 ## 5. Handling codes {#security}
 
 The Personal Agent handles collection and submission in deterministic code. Its trusted UI
@@ -290,15 +307,17 @@ identifies the Company and shows `hint`, if provided. It MUST get the User's
 consent to send the code to that Company.
 
 The Company MUST bind each request ID to the verified Personal Agent, User, account or signed-out
-context, underlying verification, and originating request or conversation. It checks those bindings
-before accepting a submission. Its verification service validates the code and enforces expiry
-and attempt limits. Unknown, completed, or wrong-owner IDs MUST NOT invoke the verifier.
+context, underlying verification, and originating request or conversation. For APIs, the originating
+request is identified by its method, target URI, and content; for MCP, by its tool name and arguments.
+Conversation submissions MUST match the conversation and account context that created the request.
+The Company MUST check these bindings before accepting a submission. Its verification service
+validates the code and enforces expiry and attempt limits. Unknown, completed, or wrong-owner IDs
+MUST NOT invoke the verifier.
 
 After verification succeeds, the original request continues under its normal authorization and
 approval rules. If approval is also required, a retry carries both the approval and submission
 (for APIs, `Poppy-Approval` and `Poppy-Verification-Submission`); `verification_required` does not
-replace the operation. The Personal Agent MUST NOT automatically retry a code-bearing request
-unless the interface's existing idempotency covers both verification and the original action.
+replace the operation.
 
 Codes MUST NOT enter the Personal Agent's model context, message `text`, URLs, browser requests or content,
 or MCP tool arguments. Both sides MUST redact codes from logs, tracing, and analytics, including
