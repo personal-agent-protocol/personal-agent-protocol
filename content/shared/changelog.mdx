@@ -54,9 +54,11 @@ MUST NOT list a task both here and in `excluded_tasks`.
 
 <Change title="Verification codes across interfaces" sections="Verification Codes">
 
-The optional Verification Codes extension carries verification requests and code submissions
-through APIs, MCP tools, conversations, and joined browsers. Conversations nest `verification`,
-`submission`, or `failed` in message extensions; MCP uses structured results and call metadata.
+The optional Verification Codes extension supports standalone account verification under the
+Company's existing authorization and approval rules. Requests use optional display and format hints;
+the Company's verifier validates the code. It carries requests and code submissions through APIs,
+MCP tools, conversations, and joined browsers. Conversations nest `verification`, `submission`,
+`verified`, or `failed` in message extensions; MCP uses structured results and call metadata.
 APIs accept submissions in `Poppy-Verification-Submission`. Only websites add an endpoint: the
 browser receives a Session-bound reference, and the Personal Agent looks up and submits the code
 outside the browser. Wrong codes reuse the request; expiry or exhausted attempts return a terminal
