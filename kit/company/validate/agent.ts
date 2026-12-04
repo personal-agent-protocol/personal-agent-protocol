@@ -5,7 +5,14 @@
 import { PROTOCOL_VERSION } from "./catalog.ts";
 import type { Exchange } from "./http.ts";
 import { userIdFor } from "./identity.ts";
-import { randomId, signSessionJwt, type SigningKey } from "./jose.ts";
+import {
+    generateKey,
+    randomId,
+    signDelegation,
+    signSessionJwt,
+    thumbprint,
+    type SigningKey,
+} from "./jose.ts";
 import { conversationEndpoint, type Context } from "./checks/types.ts";
 
 // The validated Company's identifier, which Session JWTs name in aud (spec 3.2, 5.2).
@@ -24,6 +31,24 @@ export function userId(ctx: Context): string {
 export function sessionId(ctx: Context): string {
     ctx.session.sid ??= randomId(16);
     return ctx.session.sid;
+}
+
+// A new delegated key, with a delegation from the identity's root key (spec 5.2).
+export async function newDelegatedKey(
+    ctx: Context,
+): Promise<{ key: SigningKey; delegation: string }> {
+    const identity = ctx.identity!;
+    const generated = await generateKey(false);
+    const key = {
+        privateKey: generated.privateKey,
+        publicJwk: { ...generated.publicJwk, kid: await thumbprint(generated.publicJwk) },
+    };
+    const delegation = await signDelegation({
+        root: identity.rootKey,
+        delegated: key.publicJwk,
+        iss: identity.clientId,
+    });
+    return { key, delegation };
 }
 
 export type SessionOptions = {

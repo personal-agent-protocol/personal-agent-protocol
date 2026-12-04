@@ -10,7 +10,14 @@ import {
 } from "../catalog.ts";
 import { errorCode, noResponse, type Exchange, type Http } from "../http.ts";
 import type { Identity } from "../identity.ts";
-import { redactBody, redactHeaders, redactSetCookie, redactUrl, redactText } from "../redact.ts";
+import {
+    redactBody,
+    redactHeaders,
+    redactSetCookie,
+    redactUrl,
+    redactText,
+    secretCount,
+} from "../redact.ts";
 
 export type Status = "pass" | "fail" | "warn" | "skip";
 
@@ -209,6 +216,19 @@ export function wants(ctx: Context, idOrPrefix: string): boolean {
     );
 }
 
+// Each exchange's redacted response body. Redacting walks the whole body, up to 10 MB for an
+// OpenAPI description, and every check that reports an exchange summarizes it again. A secret
+// registered since makes it stale.
+const redactedBodies = new WeakMap<Exchange, { secrets: number; body: string }>();
+
+function redactedBody(ex: Exchange, body: string): string {
+    const cached = redactedBodies.get(ex);
+    if (cached && cached.secrets === secretCount()) return cached.body;
+    const redacted = redactBody(body);
+    redactedBodies.set(ex, { secrets: secretCount(), body: redacted });
+    return redacted;
+}
+
 export function summarizeExchange(ex: Exchange): ExchangeSummary {
     const pick = (headers: Record<string, string>, names: string[]) => {
         const out: Record<string, string> = {};
@@ -235,6 +255,7 @@ export function summarizeExchange(ex: Exchange): ExchangeSummary {
         requestHeaders: pick(ex.requestHeaders, [
             "poppy-session",
             "authorization",
+            "dpop",
             "content-type",
             "accept",
         ]),
@@ -249,7 +270,7 @@ export function summarizeExchange(ex: Exchange): ExchangeSummary {
                       ...(cookies.length ? { "set-cookie": cookies.join("\n") } : {}),
                   }
                 : undefined,
-        responseBody: body ? excerpt(redactBody(body), 400) : undefined,
+        responseBody: body ? excerpt(redactedBody(ex, body), 400) : undefined,
     };
 }
 
@@ -271,8 +292,12 @@ export function describeGot(ex: Exchange): string {
         return `${ex.status} Too Many Requests${ex.rateLimited.retryAfter !== undefined ? `, Retry-After ${ex.rateLimited.retryAfter} s` : ""}`;
     const code = errorCode(ex);
     const status = `${ex.status}${ex.statusText ? " " + ex.statusText : ""}`;
-    if (code) return `${status}, error ${code}`;
-    return status;
+    const cut =
+        ex.truncated !== undefined
+            ? `, a body longer than the validator reads (${ex.truncated.toLocaleString("en-US")} bytes), cut off there`
+            : "";
+    if (code) return `${status}, error ${code}${cut}`;
+    return `${status}${cut}`;
 }
 
 export type Detail = {

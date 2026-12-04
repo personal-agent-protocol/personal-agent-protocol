@@ -136,6 +136,7 @@ const SCENARIOS: Scenario[] = [
     { flaws: { rejectKnownSid: true }, fails: ["session.continue"] },
     { flaws: { pinSessionKey: true }, fails: ["session.new-key"] },
     { flaws: { oneSessionPerUser: true }, fails: ["session.new-session"] },
+    { flaws: { oneUserPerKey: true }, passes: ["conversations.other-user"] },
     { flaws: { rejectPs384Delegation: true }, fails: ["session.delegation-ps384"] },
     { flaws: { acceptMissingSession: true }, fails: ["session.missing", "feedback.no-session"] },
     { flaws: { acceptOtherTyp: true }, fails: ["session.typ"] },

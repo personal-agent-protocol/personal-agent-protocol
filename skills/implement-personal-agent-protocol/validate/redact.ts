@@ -39,6 +39,11 @@ const SECRETS = new Set<string>();
 
 // Redacts this value everywhere from now on. Short values aren't registered, since they'd redact
 // ordinary text.
+// How many secrets are registered. Redacted text stays right until this changes.
+export function secretCount(): number {
+    return SECRETS.size;
+}
+
 export function registerSecret(value: string | undefined): void {
     if (value && value.length >= 8) SECRETS.add(value);
 }

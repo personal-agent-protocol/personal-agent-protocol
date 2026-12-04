@@ -1,9 +1,9 @@
 // Milestone 1: starting and continuing a signed-out Session at a resource with the Session header
 // (spec 5.2, 5.3). The authorization server is never involved.
 
-import { sessionRequest } from "../agent.ts";
+import { newDelegatedKey, sessionRequest } from "../agent.ts";
 import { isInvalidSession, noResponse } from "../http.ts";
-import { generateKey, randomId, signDelegation, thumbprint } from "../jose.ts";
+import { randomId } from "../jose.ts";
 import { accepted, findProbe } from "./resource.ts";
 import { skipRest, type Context, type Recorder } from "./types.ts";
 
@@ -97,16 +97,7 @@ export async function checkSessions(ctx: Context, r: Recorder): Promise<void> {
     }
 
     if (r.wants("session.new-key")) {
-        const generated = await generateKey(false);
-        const key = {
-            privateKey: generated.privateKey,
-            publicJwk: { ...generated.publicJwk, kid: await thumbprint(generated.publicJwk) },
-        };
-        const delegation = await signDelegation({
-            root: identity.rootKey,
-            delegated: key.publicJwk,
-            iss: identity.clientId,
-        });
+        const { key, delegation } = await newDelegatedKey(ctx);
         const ex = await sessionRequest(ctx, {
             url: probe.url,
             session: { key, delegation },

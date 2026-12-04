@@ -4,6 +4,7 @@
 // at the Company could be assigned. Every conversation the run starts is closed.
 
 import {
+    newDelegatedKey,
     sessionRequest,
     syntheticMessageId,
     syntheticRequestId,
@@ -457,13 +458,19 @@ async function conversationChecks(
     }
 
     if (r.wants("conversations.other-user")) {
+        // A new delegated key for the other User: a Company MAY refuse a key that already signed
+        // for a different User ID with invalid_session (5.2), before it looks up the conversation.
         const ex = await send(
             "GET",
             `${conv}/events`,
             undefined,
-            "reading the conversation's events in another Session, for a different User ID",
+            "reading the conversation's events in another Session, for a different User ID, with a new delegated key",
             {
-                session: { sid: randomId(16), sub: `usr_validator${randomId(12)}` },
+                session: {
+                    ...(await newDelegatedKey(ctx)),
+                    sid: randomId(16),
+                    sub: `usr_validator${randomId(12)}`,
+                },
             },
         );
         expectError(

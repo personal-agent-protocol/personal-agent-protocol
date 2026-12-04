@@ -216,6 +216,32 @@ export async function signSessionJwt(options: SessionJwtOptions): Promise<string
     return signJwt(header, { ...payload, ...options.extra }, options.key.privateKey);
 }
 
+export type DpopOptions = {
+    // The DPoP key that signs the proof. Its public JWK goes in the proof's header.
+    key: SigningKey;
+    method: string;
+    url: string;
+    // The nonce the Company issued, once it has challenged a proof without one (RFC 9449 §8).
+    nonce?: string;
+};
+
+// A DPoP proof for a token request (RFC 9449 §4.2), which carries no access token, so no ath.
+export async function signDpopProof(options: DpopOptions): Promise<string> {
+    const { kty, crv, x, y } = options.key.publicJwk;
+    const payload: Record<string, unknown> = {
+        jti: randomId(16),
+        htm: options.method.toUpperCase(),
+        htu: htuOf(options.url),
+        iat: nowSeconds(),
+    };
+    if (options.nonce !== undefined) payload.nonce = options.nonce;
+    return signJwt(
+        { typ: "dpop+jwt", alg: "ES256", jwk: { kty, crv, x, y } },
+        payload,
+        options.key.privateKey,
+    );
+}
+
 // The longest lifetime a delegation may have (spec 5.2).
 export const MAX_DELEGATION_LIFETIME = 24 * 60 * 60;
 

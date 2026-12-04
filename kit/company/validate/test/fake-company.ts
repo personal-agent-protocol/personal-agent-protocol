@@ -103,6 +103,9 @@ export type Flaws = {
     rejectKnownSid?: boolean;
     // Allows one Session per User, so a new sid for a known User is rejected.
     oneSessionPerUser?: boolean;
+    // Rejects a Session JWT whose delegated key already signed for a different User ID, as 5.2
+    // allows.
+    oneUserPerKey?: boolean;
     // Refuses the test Personal Agent by policy: invalid_session at resources, invalid_client at
     // the token endpoint.
     refuseClient?: boolean;
@@ -123,9 +126,23 @@ export type Flaws = {
     acceptAudArray?: boolean;
     // Answers an unknown sign_in_id with code_required.
     mediatedUnknownCodeRequired?: boolean;
+    // Answers every refresh with invalid_grant without verifying the client assertion,
+    // as spec 3.2 allows a Company with auth.disabled that never issued a refresh token.
+    skipAssertionVerification?: boolean;
+    // Requires a DPoP proof at the token endpoint, advertised in the issuer's metadata (4.5).
+    requireDpop?: boolean;
+    // Token-endpoint proofs must carry the nonce the Company issues (RFC 9449 §8).
+    dpopNonce?: boolean;
+    // Authenticates the client assertion (recording its jti) before the DPoP check, so the
+    // nonce challenge is answered only after the assertion has been seen once.
+    dpopNonceAfterAuth?: boolean;
 
     // --- APIs ---
     openapiStatus?: number;
+    // Serves a valid OpenAPI description larger than 1,000,000 characters.
+    openapiLarge?: boolean;
+    // Serves a valid OpenAPI description larger than 10,000,000 characters.
+    openapiHuge?: boolean;
     openapiYaml?: boolean;
     // YAML with an anchor, which the validator doesn't parse.
     openapiYamlAnchors?: boolean;
@@ -342,6 +359,39 @@ info: &info
 paths: {}
 `;
 
+// A valid OpenAPI description with `count` paths, each padded to about 500 characters.
+function largeOpenApi(count: number): Record<string, unknown> {
+    const paths: Record<string, unknown> = {};
+    for (let i = 0; i < count; i++)
+        paths[`/orders/${i}`] = {
+            get: {
+                operationId: `listOrders${i}`,
+                responses: {
+                    "200": { description: "The User's orders. ".repeat(20) },
+                },
+            },
+        };
+    return {
+        openapi: "3.1.0",
+        info: { title: "Shop", version: "1.0.0" },
+        paths,
+        components: {
+            securitySchemes: {
+                oauth: {
+                    type: "oauth2",
+                    flows: {
+                        authorizationCode: {
+                            authorizationUrl: "https://shop.test/oauth/authorize",
+                            tokenUrl: "https://shop.test/oauth/token",
+                            scopes: { "orders:read": "See your orders" },
+                        },
+                    },
+                },
+            },
+        },
+    };
+}
+
 export function fakeCompany(agentDir: string, flaws: Flaws = {}): FetchLike {
     // Each Session's User ID, Agent ID, and delegated key thumbprint, by sid and User ID.
     const sessions = new Map<string, { sub: string; agentId?: unknown; kid: string }>();
@@ -356,6 +406,9 @@ export function fakeCompany(agentDir: string, flaws: Flaws = {}): FetchLike {
     let eventCounter = 0;
     // The jti of each client assertion the token endpoint accepted.
     const assertionJtis = new Set<string>();
+    // The jti of each DPoP proof the token endpoint accepted, and the nonce it issues.
+    const dpopJtis = new Set<string>();
+    const DPOP_NONCE = randomId(16);
 
     const agentFile = (name: string) => readFileSync(join(agentDir, name), "utf8");
     const clientId = () => String(JSON.parse(agentFile("agent.json")).client_id);
@@ -464,6 +517,11 @@ export function fakeCompany(agentDir: string, flaws: Flaws = {}): FetchLike {
         const sid = String(payload.sid);
         const sub = String(payload.sub);
         const kid = String(header.kid);
+        if (
+            flaws.oneUserPerKey &&
+            [...sessions.values()].some((s) => s.kid === kid && s.sub !== sub)
+        )
+            return bad();
         const session = sessions.get(`${sid} ${sub}`);
         if (session) {
             if (flaws.rejectKnownSid) return bad();
@@ -517,6 +575,44 @@ export function fakeCompany(agentDir: string, flaws: Flaws = {}): FetchLike {
         if (assertionJtis.has(String(jti)) && !flaws.acceptReusedJti) return false;
         assertionJtis.add(String(jti));
         return true;
+    }
+
+    // Verifies a token request's DPoP proof as RFC 9449 §4.3 describes, before the grant or the
+    // client assertion is looked at. Returns an error response, or undefined when the proof is good.
+    async function dpopProblem(headers: Headers): Promise<Response | undefined> {
+        const invalid = () => json(400, { error: "invalid_dpop_proof" });
+        const proof = headers.get("dpop");
+        if (!proof) return invalid();
+        let decoded: DecodedJwt;
+        try {
+            decoded = decodeJwt(proof);
+        } catch {
+            return invalid();
+        }
+        const { header, payload } = decoded;
+        const jwk = header.jwk as EcPublicJwk | undefined;
+        if (
+            header.typ !== "dpop+jwt" ||
+            header.alg !== "ES256" ||
+            !jwk ||
+            jwk.kty !== "EC" ||
+            "d" in jwk
+        )
+            return invalid();
+        let verified: DecodedJwt | null = null;
+        try {
+            verified = await verifyJwt(proof, jwk);
+        } catch {
+            return invalid();
+        }
+        if (!verified) return invalid();
+        if (payload.htm !== "POST" || payload.htu !== TOKEN) return invalid();
+        if (typeof payload.iat !== "number" || Math.abs(now() - payload.iat) > 60) return invalid();
+        if (flaws.dpopNonce && payload.nonce !== DPOP_NONCE)
+            return json(400, { error: "use_dpop_nonce" }, { "dpop-nonce": DPOP_NONCE });
+        if (dpopJtis.has(String(payload.jti))) return invalid();
+        dpopJtis.add(String(payload.jti));
+        return undefined;
     }
 
     function browserSessionPage(headers: Headers): Response {
@@ -980,6 +1076,9 @@ export function fakeCompany(agentDir: string, flaws: Flaws = {}): FetchLike {
                 DEVICE_GRANT,
                 MEDIATED_GRANT,
             ],
+            ...(flaws.requireDpop || flaws.dpopNonce
+                ? { dpop_signing_alg_values_supported: ["ES256"] }
+                : {}),
             scopes_supported: flaws.undescribedScope
                 ? ["orders:read", "addresses", "poppy:browser-sign-in"]
                 : ["orders:read", "poppy:browser-sign-in"],
@@ -1033,6 +1132,12 @@ export function fakeCompany(agentDir: string, flaws: Flaws = {}): FetchLike {
 
     function openapi(): Response {
         if (flaws.openapiStatus) return json(flaws.openapiStatus, { error: "not_found" });
+        if (flaws.openapiLarge) return json(200, largeOpenApi(3000));
+        if (flaws.openapiHuge)
+            return new Response(JSON.stringify(largeOpenApi(30000)), {
+                status: 200,
+                headers: { "content-type": "application/json" },
+            });
         if (flaws.openapiYaml || flaws.openapiYamlAnchors)
             return new Response(flaws.openapiYamlAnchors ? OPENAPI_YAML_ANCHORS : OPENAPI_YAML, {
                 status: 200,
@@ -1189,10 +1294,21 @@ export function fakeCompany(agentDir: string, flaws: Flaws = {}): FetchLike {
         return new Response(null, { status: 202 });
     }
 
-    async function tokenEndpoint(body: string): Promise<Response> {
+    async function tokenEndpoint(body: string, headers: Headers): Promise<Response> {
         const form = new URLSearchParams(body);
-        if (!(await clientAuthenticated(form))) return json(401, { error: "invalid_client" });
         const grant = form.get("grant_type");
+        const dpop = flaws.requireDpop || flaws.dpopNonce;
+        if (dpop && !flaws.dpopNonceAfterAuth) {
+            const problem = await dpopProblem(headers);
+            if (problem) return problem;
+        }
+        if (flaws.skipAssertionVerification && grant === "refresh_token")
+            return json(400, { error: "invalid_grant" });
+        if (!(await clientAuthenticated(form))) return json(401, { error: "invalid_client" });
+        if (dpop && flaws.dpopNonceAfterAuth) {
+            const problem = await dpopProblem(headers);
+            if (problem) return problem;
+        }
         if (grant === "refresh_token") return json(400, { error: "invalid_grant" });
         if (grant === MEDIATED_GRANT && form.get("sign_in_id"))
             return flaws.mediatedUnknownCodeRequired
@@ -1293,7 +1409,7 @@ export function fakeCompany(agentDir: string, flaws: Flaws = {}): FetchLike {
                     flaws.mcpOtherAuthorizationServer ? "https://login.other.test" : ORIGIN,
                 ],
             });
-        if (here === TOKEN && method === "POST") return tokenEndpoint(body);
+        if (here === TOKEN && method === "POST") return tokenEndpoint(body, headers);
         if (here === MCP) return mcp(headers, body);
         if (here === FEEDBACK && method === "POST") return feedback(here, headers, body);
         if (here === TASKS && method === "GET")

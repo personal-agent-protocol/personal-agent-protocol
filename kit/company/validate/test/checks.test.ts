@@ -9,9 +9,17 @@ import { test } from "node:test";
 import { PROTOCOL_VERSION, SECTION_NUMBERS } from "../catalog.ts";
 import { sessionJwt } from "../agent.ts";
 import { decodeJwt } from "../jose.ts";
+import { ASSERTION_IDS } from "../checks/assertion.ts";
 import { PROTOCOL_EXTENSIONS } from "../checks/discovery.ts";
 import { TEST_REPORT } from "../checks/feedback.ts";
-import { newContext, type CheckResult, type CheckOptions } from "../checks/types.ts";
+import { readOpenApi } from "../checks/openapi.ts";
+import {
+    describeGot,
+    newContext,
+    summarizeExchange,
+    type CheckResult,
+    type CheckOptions,
+} from "../checks/types.ts";
 import { keygen, UsageError } from "../identity.ts";
 import { parseMilestones, runChecks } from "../run.ts";
 import { check } from "../schemas.ts";
@@ -384,6 +392,198 @@ test("the token endpoint checks client assertions", async () => {
     assert.equal(byId("assertion.jti-reuse").status, "warn");
 });
 
+const authDisabledPoppy = (doc: Record<string, any>) => {
+    doc.auth = { ...doc.auth, disabled: true };
+    delete doc.extensions["mediated-sign-in"];
+};
+
+test("an auth.disabled Company that verifies assertions anyway passes the assertion checks", async () => {
+    const { byId } = await run({ poppy: authDisabledPoppy }, "foundation", ["assertion."]);
+    for (const id of [
+        "assertion.signature",
+        "assertion.expired",
+        "assertion.claims",
+        "assertion.aud-array",
+        "assertion.aud-endpoint",
+    ]) {
+        assert.equal(byId(id).status, "pass");
+        assert.ok(!byId(id).inconclusive);
+    }
+});
+
+test("an auth.disabled Company that answers without verifying assertions is inconclusive, not failing", async () => {
+    const { byId } = await run(
+        { skipAssertionVerification: true, poppy: authDisabledPoppy },
+        "foundation",
+        ["assertion."],
+    );
+    for (const id of [
+        "assertion.signature",
+        "assertion.expired",
+        "assertion.claims",
+        "assertion.aud-array",
+        "assertion.aud-endpoint",
+        "assertion.jti-reuse",
+    ]) {
+        assert.equal(byId(id).status, "warn");
+        assert.ok(byId(id).inconclusive);
+        assert.match(byId(id).cause ?? "", /auth\.disabled/);
+    }
+    // Without auth.disabled, the same answers are failures.
+    const strict = await run({ skipAssertionVerification: true }, "foundation", ["assertion."]);
+    assert.equal(strict.byId("assertion.signature").status, "fail");
+    assert.equal(strict.byId("assertion.expired").status, "fail");
+});
+
+test("no DPoP proof is sent to a token endpoint that doesn't advertise DPoP", async () => {
+    const { http } = await run({}, "foundation", ["assertion."]);
+    const token = http.log.filter((ex) => ex.url === `${ORIGIN}/oauth/token`);
+    assert.ok(token.length > 0);
+    for (const ex of token)
+        assert.ok(
+            !Object.keys(ex.requestHeaders).some((h) => h.toLowerCase() === "dpop"),
+            "no DPoP header",
+        );
+});
+
+test("the assertion checks reach a token endpoint that requires DPoP", async () => {
+    const { byId, results, http } = await run({ requireDpop: true }, "sign-in", [
+        "assertion.",
+        "mediated.",
+    ]);
+    assert.deepEqual(
+        results.filter((r) => r.status === "fail").map((r) => r.id),
+        [],
+    );
+    for (const id of ASSERTION_IDS) assert.equal(byId(id).status, "pass", id);
+    assert.equal(byId("mediated.unknown-sign-in").status, "pass");
+    const token = http.log.filter((ex) => ex.url === `${ORIGIN}/oauth/token`);
+    assert.ok(token.length > 0);
+    for (const ex of token)
+        assert.ok(
+            Object.keys(ex.requestHeaders).some((h) => h.toLowerCase() === "dpop"),
+            "every token request carries a DPoP proof",
+        );
+    // The report shows the proof, redacted like the Session header.
+    const proof = token[0].requestHeaders.DPoP;
+    const shown = summarizeExchange(token[0]).requestHeaders?.DPoP;
+    assert.ok(shown?.startsWith("eyJ"));
+    assert.notEqual(shown, proof);
+});
+
+test("a token endpoint that refuses the request for its DPoP proof is inconclusive, not failing", async () => {
+    for (const algs of [["PS256"], undefined]) {
+        const { results, byId } = await run(
+            {
+                requireDpop: true,
+                metadata: (d) => {
+                    if (algs) d.dpop_signing_alg_values_supported = algs;
+                    else delete d.dpop_signing_alg_values_supported;
+                },
+            },
+            "sign-in",
+            ["assertion.", "mediated."],
+        );
+        assert.deepEqual(
+            results.filter((r) => r.status === "fail").map((r) => r.id),
+            [],
+        );
+        for (const id of [...ASSERTION_IDS, "mediated.unknown-sign-in"]) {
+            assert.ok(byId(id).inconclusive, id);
+            assert.match(
+                byId(id).cause ?? "",
+                algs ? /only with ES256.*PS256/ : /doesn't list dpop_signing_alg_values_supported/,
+            );
+        }
+    }
+});
+
+test("a DPoP nonce challenge at the token endpoint is answered and retried", async () => {
+    const { byId, http } = await run({ requireDpop: true, dpopNonce: true }, "sign-in", [
+        "assertion.",
+        "mediated.",
+    ]);
+    for (const id of ASSERTION_IDS) assert.equal(byId(id).status, "pass", id);
+    assert.equal(byId("mediated.unknown-sign-in").status, "pass");
+    const token = http.log.filter((ex) => ex.url === `${ORIGIN}/oauth/token`);
+    assert.ok(token.length > 1);
+    assert.equal((token[0].json as { error?: string })?.error, "use_dpop_nonce");
+    const retried = token[1];
+    assert.equal((retried.json as { error?: string })?.error, "invalid_grant");
+    const proof = Object.entries(retried.requestHeaders).find(
+        ([name]) => name.toLowerCase() === "dpop",
+    )?.[1];
+    assert.ok(proof, "the retry carries a DPoP proof");
+    assert.equal(typeof decodeJwt(proof).payload.nonce, "string");
+    // The nonce is kept, so the next probe isn't challenged again.
+    assert.notEqual((token[2].json as { error?: string })?.error, "use_dpop_nonce");
+});
+
+test("a DPoP nonce challenge issued after client authentication is answered with a fresh assertion", async () => {
+    const { byId, results } = await run(
+        { requireDpop: true, dpopNonce: true, dpopNonceAfterAuth: true },
+        "sign-in",
+        ["assertion.", "mediated."],
+    );
+    assert.deepEqual(
+        results.filter((r) => r.status === "fail").map((r) => r.id),
+        [],
+    );
+    for (const id of ASSERTION_IDS) assert.equal(byId(id).status, "pass", id);
+    assert.equal(byId("mediated.unknown-sign-in").status, "pass");
+});
+
+test("an OpenAPI description larger than 1 MB loads", async () => {
+    const { byId } = await run({ openapiLarge: true }, "interfaces", ["openapi."]);
+    assert.equal(byId("openapi.loads").status, "pass");
+});
+
+test("an OpenAPI description larger than 10 MB is inconclusive, not a parse error", async () => {
+    const { byId } = await run({ openapiHuge: true }, "interfaces", ["openapi."]);
+    assert.equal(byId("openapi.loads").status, "warn");
+    assert.ok(byId("openapi.loads").inconclusive);
+    assert.match(
+        byId("openapi.loads").got ?? "",
+        /longer than the 10,000,000 bytes the validator reads/,
+    );
+    assert.doesNotMatch(byId("openapi.loads").got ?? "", /isn't valid JSON or YAML/);
+});
+
+test("a response cut off at the body limit says so in Got", () => {
+    const got = describeGot({
+        method: "GET",
+        url: "https://shop.test/big",
+        requestHeaders: {},
+        responseHeaders: {},
+        setCookies: [],
+        status: 200,
+        statusText: "OK",
+        body: "{",
+        truncated: 1_000_000,
+        ms: 0,
+    });
+    assert.equal(
+        got,
+        "200 OK, a body longer than the validator reads (1,000,000 bytes), cut off there",
+    );
+});
+
+test("a truncated OpenAPI response reports the limit, not a parse error", () => {
+    const result = readOpenApi({
+        method: "GET",
+        url: "https://shop.test/openapi.json",
+        requestHeaders: {},
+        responseHeaders: {},
+        setCookies: [],
+        body: '{"openapi": "3.1.0", "info": {"title": "Shop',
+        truncated: 10_000_000,
+        ms: 0,
+    });
+    assert.ok("problem" in result);
+    assert.match(result.problem, /longer than the 10,000,000 bytes the validator reads/);
+    assert.equal(result.inconclusive, true);
+});
+
 test("MCP needs a token, ignores the Session header, and lists the issuer", async () => {
     const { byId, http } = await run({}, "interfaces", ["mcp."]);
     assert.equal(byId("mcp.no-token").status, "pass");
@@ -497,6 +697,23 @@ test("another User reading a conversation fails conversations.other-user", async
     const { byId } = await run({ ignoreConversationOwner: true }, "interfaces", ["conversations."]);
     assert.equal(byId("conversations.other-user").status, "fail");
     assert.equal(byId("conversations.start").status, "pass");
+});
+
+test("conversations.other-user signs the other User's Session with a new delegated key", async () => {
+    // A Company MAY refuse a delegated key that already signed for another User ID (5.2).
+    const { byId, http } = await run({ oneUserPerKey: true }, "interfaces", ["conversations."]);
+    assert.equal(byId("conversations.start").status, "pass");
+    assert.equal(byId("conversations.other-user").status, "pass");
+    const kids = new Map<string, Set<string>>();
+    for (const ex of http.log) {
+        const jwt = ex.requestHeaders["Poppy-Session"];
+        if (!jwt) continue;
+        const { header, payload } = decodeJwt(jwt);
+        const subs = kids.get(String(header.kid)) ?? new Set<string>();
+        subs.add(String(payload.sub));
+        kids.set(String(header.kid), subs);
+    }
+    for (const subs of kids.values()) assert.equal(subs.size, 1);
 });
 
 test("an error code with the wrong status fails", async () => {

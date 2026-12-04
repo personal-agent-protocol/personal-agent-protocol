@@ -87,6 +87,46 @@ test("a 429 with a long Retry-After isn't waited out", async () => {
     );
 });
 
+test("a response larger than the body limit is marked truncated, and maxBody reads more", async () => {
+    const big = "x".repeat(1_100_000);
+    const fetch: FetchLike = async () => new Response(big, { status: 200 });
+    const http = createHttp({ fetch, lookup: publicLookup });
+    const ex = await http.request({ url: "https://shop.test/" });
+    assert.equal(ex.truncated, 1_000_000);
+    assert.equal(ex.body?.length, 1_000_000);
+    const full = await http.request({ url: "https://shop.test/", maxBody: 2_000_000 });
+    assert.equal(full.truncated, undefined);
+    assert.equal(full.body?.length, 1_100_000);
+});
+
+test("a cut-off body keeps at most the limit in bytes, without splitting a character", async () => {
+    // "é" is two bytes in UTF-8, so a 5-byte limit falls inside the third one.
+    const fetch: FetchLike = async () => new Response("ééé", { status: 200 });
+    const http = createHttp({ fetch, lookup: publicLookup });
+    const ex = await http.request({ url: "https://shop.test/", maxBody: 5 });
+    assert.equal(ex.truncated, 5);
+    assert.equal(ex.body, "éé");
+    const exact = await http.request({ url: "https://shop.test/", maxBody: 6 });
+    assert.equal(exact.truncated, undefined);
+    assert.equal(exact.body, "ééé");
+});
+
+test("a summary redacts a secret registered after the exchange was first summarized", () => {
+    const ex = {
+        method: "GET",
+        url: "https://shop.test/",
+        requestHeaders: {},
+        responseHeaders: {},
+        setCookies: [],
+        status: 200,
+        body: "the code was latesecretvalue9",
+        ms: 0,
+    };
+    assert.match(summarizeExchange(ex).responseBody ?? "", /latesecretvalue9/);
+    registerSecret("latesecretvalue9");
+    assert.doesNotMatch(summarizeExchange(ex).responseBody ?? "", /latesecretvalue9/);
+});
+
 test("a run sends at most maxRequests requests", async () => {
     const http = createHttp({ fetch: ok, lookup: publicLookup, maxRequests: 2 });
     await http.request({ url: "https://shop.test/a" });
