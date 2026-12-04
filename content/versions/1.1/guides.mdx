@@ -520,6 +520,11 @@ When a company offers the [Mediated Sign-In extension](/docs/extensions/mediated
   claims, such as an iOS universal link or an Android app link, or use device sign-in. A desktop app
   can listen on a loopback port, as [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252) §7.3
   describes.
+- A personal agent that runs inside another app, such as an MCP server in an MCP host, may not be
+  able to hold a tool call open until the user finishes signing in, for example when the host
+  doesn't support MCP elicitation. Return the authorization URL right away, and ask the user to
+  tell you when they've signed in. Receive the loopback redirect in the background, so the next call
+  finds the signed-in session.
 
 ### Web browsing {#agent-browsing}
 
@@ -797,6 +802,10 @@ Your identifier stays the issuer, so nothing changes for users when you turn sig
   others with `invalid_client`, which 4.1 allows. Your OAuth integration can fetch and check the
   metadata document. Your resources also fetch it
   when verifying Session JWTs ([5.3](/docs/spec#session-verification)).
+- Don't require `token_endpoint_auth_signing_alg` in client metadata. Personal agents don't have to
+  send it, and the example in [4.1](/docs/spec#agent-identity) leaves it out. When it's missing,
+  accept client assertions signed with `ES256` and with `PS384`, the algorithms 4.1 has you accept.
+  Some authorization servers refuse a client without it, so check yours.
 - If your authorization server accepts client ID metadata documents, publish
   `client_id_metadata_document_supported: true` in its metadata, as the [CIMD
   draft](https://datatracker.ietf.org/doc/draft-ietf-oauth-client-id-metadata-document/) §8 defines,
@@ -843,6 +852,12 @@ DPoP proof. To verify reliably:
 - Verify the Session header in one place, such as a gateway in front of your APIs, conversation
   endpoint, and browser-session `/authorize` endpoint, and pass the verified `client_id`, `sid`, user ID, and
   agent ID to the services behind it.
+- Personal agents fetch protected resource metadata at the URL [RFC 9728
+  §3.1](https://www.rfc-editor.org/rfc/rfc9728#section-3.1) derives from each service's URL, such
+  as `/.well-known/oauth-protected-resource/v1/orders` for an API at `/v1/orders`
+  ([4.5](/docs/spec#access-tokens)). Answer 404 at those paths when you don't publish metadata for
+  the service, without running the Session check there. A 400 or `invalid_session` instead of a 404
+  can stop sign-in.
 - Cache verified delegations until they expire ([5.2](/docs/spec#delegated-keys)). Key the cache by a
   hash of the whole delegation, such as its SHA-256, not by its `jti`, which a forged delegation could
   copy. Most requests then need one signature check.
@@ -1014,6 +1029,10 @@ its entry ([3.1](/docs/spec#fields)), the same URL as the API's `info.termsOfSer
 `resource_tos_uri` if it has one. Personal agents link it in their own words, so publish only the
 URL. A personal agent showing the link isn't the user accepting the terms: if you need acceptance,
 get it at sign-in or in an operation's `terms`.
+
+Have operations and tools that answer policy questions return the policy's conditions, such as the
+return window, who pays return shipping, and the exceptions, not a summary and a link. Given only a
+summary, a personal agent may browse your website for the rest.
 
 ### Consent pages {#company-consent}
 
@@ -1361,6 +1380,12 @@ rate limits by `client_id`, not by turning personal agents away.
   ([Handling secrets](#both-secrets)).
 - Give the people a conversation is handed to ([8.9](/docs/spec#handoff)) the same way to ask for
   sign-in, so they don't fall back to verification questions.
+
+In the `description` of each `agent.protocols` entry, name the tasks your company agent handles
+there, such as order status, returns, sizing, and store policy ([8.1](/docs/spec#conversation-protocols)).
+Personal agents choose between your entries, and between your company agent and your APIs, from
+these descriptions. Naming the tasks there is enough, and a vague or missing description can send
+questions to the wrong interface.
 
 For a conversation endpoint that requires account access before useful work, list
 `access: signed_in` on its `agent.protocols` entry. Keep it absent or `session` when general

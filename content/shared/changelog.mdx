@@ -106,6 +106,44 @@ event, as the [MCP authorization draft](https://modelcontextprotocol.io/specific
 
 </Change>
 
+### Guides {#v1-1-guides}
+
+Advice that goes with the spec. Guides aren't requirements.
+
+<Change title="Sign-in without MCP elicitation" sections="guides#agent-native-apps" issue="96">
+
+The guides suggest how a personal agent that runs inside another app, such as an MCP server in a
+host without MCP elicitation, signs the user in: return the authorization URL right away, ask the
+user to say when they've signed in, and receive the loopback redirect in the background, so the next
+call finds the signed-in session.
+
+</Change>
+
+<Change title="Client assertions without `token_endpoint_auth_signing_alg`" sections="guides#company-agents" issue="93">
+
+The company guide advises Companies not to require `token_endpoint_auth_signing_alg` in client
+metadata, which section 4.1 doesn't ask personal agents to send, and to accept `ES256` and `PS384`
+client assertions when it's missing.
+
+</Change>
+
+<Change title="Resource metadata paths without metadata" sections="guides#company-session-header" issue="96">
+
+The company guide advises Companies to answer 404 at the path-scoped protected resource metadata
+URLs ([RFC 9728](https://www.rfc-editor.org/rfc/rfc9728) §3.1) of services they publish no
+metadata for, without running the Session check there, since another answer can stop sign-in.
+
+</Change>
+
+<Change title="Tasks in conversation descriptions and complete policy answers" sections="guides#company-api-descriptions, guides#company-conversations" issue="107">
+
+The company guide advises Companies to name the tasks their company agent handles in the
+`description` of its `agent.protocols` entry, which implementers' tests found works as well as a
+separate list of tasks, and to have tools that answer policy questions return the policy's
+conditions rather than a summary and a link.
+
+</Change>
+
 ## Version 1.0 <ViewVersion id="1.0" /> {#v1-0}
 
 Published November 14, 2026. It's [0.4](/docs/0.4/spec) with the fixes implementers needed. Major changes are design decisions. Minor changes
