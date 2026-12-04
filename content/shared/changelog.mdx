@@ -106,6 +106,18 @@ event, as the [MCP authorization draft](https://modelcontextprotocol.io/specific
 
 </Change>
 
+<Change title="Errors fetching service metadata" breaking sections="4.5, guides#company-session-header" issue="96">
+
+Following [RFC 9728 §3.2](https://www.rfc-editor.org/rfc/rfc9728#section-3.2), only HTTP 200 with
+valid metadata counts as service metadata. HTTP 404 means it is absent and the default token works
+there, as does metadata whose `resource` is `https://{organization.domain}`. After a timeout,
+another error status, invalid metadata, or metadata whose `resource` is another URL, which 1.0
+treated as absent, the Personal Agent MUST NOT call the service signed in until a later fetch
+succeeds, because the default token isn't restricted to one service. The guides extend the 404
+advice to gateways and bot defenses that answer unauthenticated requests with 401 or 403.
+
+</Change>
+
 ### Guides {#v1-1-guides}
 
 Advice that goes with the spec. Guides aren't requirements.

@@ -857,7 +857,8 @@ DPoP proof. To verify reliably:
   as `/.well-known/oauth-protected-resource/v1/orders` for an API at `/v1/orders`
   ([4.5](/docs/spec#access-tokens)). Answer 404 at those paths when you don't publish metadata for
   the service, without running the Session check there. A 400 or `invalid_session` instead of a 404
-  can stop sign-in.
+  can stop sign-in, as can gateways or bot defenses that answer unauthenticated requests with 401
+  or 403.
 - Cache verified delegations until they expire ([5.2](/docs/spec#delegated-keys)). Key the cache by a
   hash of the whole delegation, such as its SHA-256, not by its `jti`, which a forged delegation could
   copy. Most requests then need one signature check.

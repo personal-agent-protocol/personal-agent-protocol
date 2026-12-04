@@ -726,12 +726,19 @@ for finding the issuer, and doesn't make any service need its own tokens.
 
 - Before its first signed-in call to an API or a conversation `endpoint`, the Personal Agent
   fetches the metadata at the URL RFC 9728 §3.1 defines from the service's URL (an MCP server's
-  `url`, the URL in an OpenAPI description's `servers`, or the `endpoint`). It uses the metadata only
-  if its `resource` is the URL it derived the metadata URL from, as RFC 9728 §3.3 requires, and
-  otherwise treats it as absent. If the metadata exists and its `resource` isn't
-  `https://{organization.domain}`, the Personal Agent requests a token with `resource` set to it
-  ([RFC 8707](https://www.rfc-editor.org/rfc/rfc8707)) and uses that token only there. Otherwise
-  the default token works there, as it does at the other endpoints this protocol defines.
+  `url`, the URL in an OpenAPI description's `servers`, or the `endpoint`). It uses the metadata
+  only if its `resource` is the URL it derived the metadata URL from, as RFC 9728 §3.3 requires.
+  Metadata whose `resource` is `https://{organization.domain}` instead, as when a server returns
+  the domain's metadata at every path, counts as absent. Only HTTP 200 with valid metadata counts
+  as metadata ([RFC 9728 §3.2](https://www.rfc-editor.org/rfc/rfc9728#section-3.2)); HTTP 404
+  means it is absent. After a timeout, another error status, invalid metadata, or metadata whose
+  `resource` is another URL, the Personal Agent MUST NOT call the service signed in until a later
+  fetch succeeds, because the default token isn't restricted to one service ([RFC 9728
+  §7.4](https://www.rfc-editor.org/rfc/rfc9728#section-7.4)). If the metadata exists and its
+  `resource` isn't `https://{organization.domain}`, the Personal Agent requests a token with
+  `resource` set to it ([RFC 8707](https://www.rfc-editor.org/rfc/rfc8707)) and uses that token
+  only there. Otherwise the default token works there, as it does at the other endpoints this
+  protocol defines.
 - The User signs in once for all of a Company's services, and approves scopes, which describe the
   access, not the services that provide it. So a sign-in without `resource` grants every resource
   the Company offers Personal Agents when each token is requested, including services it adds after
