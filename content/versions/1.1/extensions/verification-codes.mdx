@@ -1,0 +1,394 @@
+# Verification Codes extension
+
+## 1. Introduction {#intro}
+
+This extension supports account verification through APIs, MCP, conversations, and websites.
+Successful verification does not itself approve a transaction or operation. The Company's existing
+authorization and approval rules still apply.
+
+The Personal Agent collects the code through trusted UI and submits it outside its model context.
+APIs, MCP, and conversations use their existing request paths. Websites use an advertised endpoint
+so the code never passes through the browser.
+
+This page defines version 1 of the `verification-codes` extension. It uses the terms in the
+[specification](/docs/spec).
+
+## 2. Advertising support {#support}
+
+A Company lists the extension in `extensions` in its `poppy.json` ([spec
+3.3](/docs/spec#extensions)):
+
+```json label="Excerpt from poppy.json"
+{
+  "extensions": {
+    "verification-codes": [{ "version": "1", "endpoint": "https://example.com/poppy/verification-codes" }]
+  }
+}
+```
+
+A Company using the website binding lists `endpoint` and `web.browser_session_endpoint` ([spec
+6](/docs/spec#web-browsing)). Other bindings need neither and omit `endpoint`.
+
+A Personal Agent declares it on requests whose binding it implements:
+
+```http label="Request header: Personal Agent → Company"
+Poppy-Extensions: "verification-codes";v="1"
+```
+
+The Company returns verification requests only when this version was declared.
+
+## 3. Verification objects {#requesting}
+
+The Company creates a verification request after starting a verification for this User:
+
+```json label="Verification request: Company → Personal Agent"
+{
+  "request_id": "vfy_3Hq8",
+  "hint": "Enter the code we sent to j***@example.com",
+  "format": { "characters": "alphanumeric", "length": 6 },
+  "expires_at": "2026-11-24T23:15:00Z"
+}
+```
+
+| Field                | Req. | Description                                                   |
+| -------------------- | ---- | ------------------------------------------------------------- |
+| `request_id`         | Yes  | An opaque ID for this verification.                            |
+| `hint`               | No   | Display text explaining where to find the code.                |
+| `format`             | No   | Input hints: optional `characters` and `length` members.        |
+| `expires_at`         | No   | When the request expires, as an RFC 3339 timestamp.             |
+| `attempts_remaining` | No   | A positive integer: how many submissions remain.               |
+
+`format.characters` can be `digits` or `alphanumeric`; unknown values use a plain text input.
+`format.length` is a positive integer counted in Unicode code points. These are display hints only:
+the Personal Agent MUST NOT reject, truncate, or reformat a code based on them. The Company validates
+the code.
+
+Expiry and attempts are optional metadata from the Company's verification service, which
+enforces both.
+
+The Personal Agent submits the request ID and code:
+
+```json label="Code submission: Personal Agent → Company"
+{ "request_id": "vfy_3Hq8", "code": "0A2bC5" }
+```
+
+The code is a non-empty string. The Personal Agent MUST preserve casing and leading zeroes,
+without normalization. The Company validates its format.
+
+## 4. Transport bindings {#delivery}
+
+### APIs {#delivery-apis}
+
+The API returns HTTP 403 with `error: "verification_required"` and the verification request in
+`verification`:
+
+```http label="Response: Company → Personal Agent"
+HTTP/1.1 403 Forbidden
+Content-Type: application/json
+Cache-Control: no-store
+
+{
+  "error": "verification_required",
+  "verification": {
+    "request_id": "vfy_3Hq8",
+    "hint": "Enter the code we sent to j***@example.com",
+    "format": { "characters": "alphanumeric", "length": 6 },
+    "expires_at": "2026-11-24T23:15:00Z"
+  }
+}
+```
+
+The Personal Agent repeats the same method, target URI, and body, adding the submission in
+`Poppy-Verification-Submission`:
+
+```http label="Request: Personal Agent → Company"
+POST https://api.example.com/orders/ord_7Hk2/exchanges
+Poppy-Session: eyJ0eXAiOiJwb3BweS1zZXNzaW9uK2p3dCIs…
+Poppy-Version: 1.1
+Poppy-Extensions: "verification-codes";v="1"
+Content-Type: application/json
+Cache-Control: no-store
+Poppy-Verification-Submission: request_id="vfy_3Hq8", code="0A2bC5"
+
+{ "item_id": "itm_4Qa", "replacement_sku": "stormline-insulated-m" }
+```
+
+An `Idempotency-Key` from the original request does not carry over: the code-bearing request has its
+own, or none, as in the example. Network retries MUST preserve the submission and its
+`Idempotency-Key`, if present. The Personal Agent MUST NOT automatically retry a non-idempotent
+code-bearing API request without a key supported by that API.
+
+### MCP {#delivery-mcp}
+
+The tool returns `isError: true` with `verification` in `structuredContent`:
+
+```json label="Tool result: Company → Personal Agent"
+{
+  "isError": true,
+  "content": [{ "type": "text", "text": "Verification is required before continuing." }],
+  "structuredContent": {
+    "verification": {
+      "request_id": "vfy_3Hq8",
+      "hint": "Enter the code we sent to j***@example.com",
+      "format": { "characters": "alphanumeric", "length": 6 },
+      "expires_at": "2026-11-24T23:15:00Z"
+    }
+  }
+}
+```
+
+The Personal Agent repeats the same tool call and arguments, putting the submission in
+`params._meta["personalagentprotocol.org/verification"]`, not in tool arguments:
+
+```json label="Tool call: Personal Agent → Company"
+{
+  "jsonrpc": "2.0",
+  "id": 8,
+  "method": "tools/call",
+  "params": {
+    "name": "exchange_item",
+    "arguments": {
+      "order_id": "ord_7Hk2",
+      "item_id": "itm_4Qa",
+      "replacement_sku": "stormline-insulated-m"
+    },
+    "_meta": {
+      "personalagentprotocol.org/verification": {
+        "request_id": "vfy_3Hq8",
+        "code": "0A2bC5"
+      }
+    }
+  }
+}
+```
+
+### Conversations {#delivery-conversations}
+
+A Company message carries the request in `extensions["verification-codes"].verification`,
+alongside its normal text:
+
+```json label="Message: Company → Personal Agent"
+{
+  "id": "msg_p7Rt",
+  "role": "company",
+  "author": { "type": "agent" },
+  "text": "I sent a verification code to your email address.",
+  "extensions": {
+    "verification-codes": {
+      "verification": {
+        "request_id": "vfy_3Hq8",
+        "hint": "Enter the code we sent to j***@example.com",
+        "format": { "characters": "alphanumeric", "length": 6 },
+        "expires_at": "2026-11-24T23:15:00Z"
+      }
+    }
+  }
+}
+```
+
+The Personal Agent submits the code through the same conversation's existing messages endpoint,
+in `extensions["verification-codes"].submission`:
+
+```json label="POST body: Personal Agent → Company"
+{
+  "id": "msg_Hc72PwZn4eKs1QxB",
+  "message": {
+    "author": { "type": "agent" },
+    "text": "The user submitted a verification code.",
+    "extensions": {
+      "verification-codes": {
+        "submission": { "request_id": "vfy_3Hq8", "code": "0A2bC5" }
+      }
+    }
+  }
+}
+```
+
+On success, the Company MUST include `verified` in its reply's `extensions["verification-codes"]`:
+
+```json label="Success: Company message extension"
+{ "verified": { "request_id": "vfy_3Hq8" } }
+```
+
+The Personal Agent stops collecting codes and closes the prompt for that request. Verification
+establishes account access within that conversation under the Company's normal authorization rules;
+it does not approve any transaction or operation.
+
+### Websites {#delivery-websites}
+
+A website uses this binding only for a browser joined to a Session ([spec 6](/docs/spec#web-browsing))
+whose account context comes from that Session, using the extensions declared when it joined.
+A browser that keeps its own website login uses the website's own verification flow.
+The website performs no action and returns HTTP 403 with the Session's `sid` and an opaque reference
+in a response header:
+
+```http label="Response: Company → Personal Agent's browser"
+HTTP/1.1 403 Forbidden
+Cache-Control: no-store
+Poppy-Verification: sid="ses_Hq3vT8nW2kLm9xRb", ref="vfy_3Hq8"
+```
+
+The Personal Agent accepts a reference only from a response its own browser received, with a `sid`
+it joined that browser to. It sends the reference only to that Session's Company's `endpoint`,
+with that Session's header and its access token if signed in:
+
+```http label="Lookup: Personal Agent → Company"
+POST https://example.com/poppy/verification-codes
+Poppy-Session: eyJ0eXAiOiJwb3BweS1zZXNzaW9uK2p3dCIs…
+Poppy-Version: 1.1
+Poppy-Extensions: "verification-codes";v="1"
+Content-Type: application/json
+Cache-Control: no-store
+
+{ "ref": "vfy_3Hq8" }
+```
+
+The endpoint checks the Session and token as an API does ([spec 7](/docs/spec#apis)), and binds
+the reference to that Session, account context, and blocked browser request's method, target URI,
+and content. It returns the same HTTP 403 JSON response as the API binding. Unknown or wrong-owner
+references return HTTP 400 `invalid_request`.
+
+The Personal Agent sends the same request again with the submission header, as at an API:
+
+```http label="Submission: Personal Agent → Company"
+POST https://example.com/poppy/verification-codes
+Poppy-Session: eyJ0eXAiOiJwb3BweS1zZXNzaW9uK2p3dCIs…
+Poppy-Version: 1.1
+Poppy-Extensions: "verification-codes";v="1"
+Content-Type: application/json
+Cache-Control: no-store
+Poppy-Verification-Submission: request_id="vfy_3Hq8", code="0A2bC5"
+
+{ "ref": "vfy_3Hq8" }
+```
+
+On success, the Company records verification for that Session, account context, and blocked request
+and returns HTTP 204; it performs no action at this endpoint. Repeating either endpoint request after success
+returns HTTP 204 without checking the code again. The browser then resumes through the website,
+such as with a Continue button, without receiving the code.
+
+The Company MUST give the record an expiry, no later than the request's `expires_at` when provided.
+Before performing the blocked request, the website MUST check the recorded verification's bindings
+and expiry, and consume it for one matching request. Endpoint retries MUST NOT renew or recreate
+the record. Requests that cannot safely resume use the website's own verification flow instead.
+
+The headers above are Dictionary Structured Fields ([RFC 9651](https://www.rfc-editor.org/rfc/rfc9651)).
+`sid` and `ref` are Strings; `ref` has 1–2048 characters from A–Z, a–z, 0–9, `-`, `_`, and `.`.
+Submission values are Strings, or Display Strings when needed. Unknown members are ignored.
+
+### Retries and failures {#delivery-failures}
+
+A wrong code returns the verification request through the same binding, with the same `request_id`
+while it remains valid and optional `attempts_remaining`. Retrying without a submission reuses the
+pending request; it MUST NOT resend a code. A resend requires an explicit User request,
+issues a new `request_id`, and invalidates the old one.
+
+An expired or exhausted request returns a terminal failure, not another verification request.
+Repeating the original request MUST NOT reactivate that `request_id` or implicitly resend a code.
+APIs and the website endpoint return HTTP 403 with:
+
+```json label="Terminal failure: Company → Personal Agent"
+{ "error": "verification_failed", "request_id": "vfy_3Hq8" }
+```
+
+MCP returns `isError: true` with those members in `structuredContent`. Conversations put
+`{ "request_id": "vfy_3Hq8" }` in `extensions["verification-codes"].failed`, alongside normal text.
+The Personal Agent stops collecting codes for that request. Unknown or wrong-owner submissions
+return `invalid_request` instead.
+
+Code issuance and resending are outside this extension. A User can request another code through
+normal conversation or a Company-documented capability, if available. This version defines no API
+or MCP resend command.
+
+## 5. Handling codes {#security}
+
+The Personal Agent handles collection and submission in deterministic code. Its trusted UI
+identifies the Company and shows `hint`, if provided. It MUST get the User's
+consent to send the code to that Company.
+
+The Company MUST bind each request ID to the verified Personal Agent, User, account or signed-out
+context, underlying verification, and originating request or conversation. For APIs, the originating
+request is identified by its method, target URI, and content; for MCP, by its tool name and arguments.
+Conversation submissions MUST match the conversation and account context that created the request.
+The Company MUST check these bindings before accepting a submission. Its verification service
+validates the code and enforces expiry and attempt limits. Unknown, completed, or wrong-owner IDs
+MUST NOT invoke the verifier.
+
+After verification succeeds, the original request continues under its normal authorization and
+approval rules. If approval is also required, a retry carries both the approval and submission
+(for APIs, `Poppy-Approval` and `Poppy-Verification-Submission`); `verification_required` does not
+replace the operation.
+
+Codes MUST NOT enter the Personal Agent's model context, message `text`, URLs, browser requests or content,
+or MCP tool arguments. Both sides MUST redact codes from logs, tracing, and analytics, including
+capture of submission bodies, headers, and metadata. The Company MUST omit the submission object
+from recorded conversation messages, events, streams, and transcript exports, retaining non-secret
+`text`. It MUST NOT echo the code in replies.
+
+Code-bearing HTTP exchanges MUST use `Cache-Control: no-store`. The Personal Agent MUST NOT forward
+the submission header across redirects.
+
+## 6. Content schema {#schema}
+
+The definitions describe the standalone objects. The root describes `extensions["verification-codes"]`:
+`verification`, `verified`, or `failed` for Company messages, or `submission` for Personal Agent messages.
+
+```json label="JSON Schema: verification-codes objects"
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "verification": { "$ref": "#/$defs/verification" },
+    "submission": { "$ref": "#/$defs/submission" },
+    "verified": { "$ref": "#/$defs/verified" },
+    "failed": { "$ref": "#/$defs/failed" }
+  },
+  "oneOf": [
+    { "required": ["verification"] },
+    { "required": ["submission"] },
+    { "required": ["verified"] },
+    { "required": ["failed"] }
+  ],
+  "$defs": {
+    "verification": {
+      "type": "object",
+      "required": ["request_id"],
+      "properties": {
+        "request_id": { "type": "string", "minLength": 1 },
+        "hint": { "type": "string" },
+        "format": {
+          "type": "object",
+          "properties": {
+            "characters": { "type": "string" },
+            "length": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "expires_at": { "type": "string", "format": "date-time" },
+        "attempts_remaining": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "submission": {
+      "type": "object",
+      "required": ["request_id", "code"],
+      "properties": {
+        "request_id": { "type": "string", "minLength": 1 },
+        "code": { "type": "string", "minLength": 1 }
+      }
+    },
+    "verified": {
+      "type": "object",
+      "required": ["request_id"],
+      "properties": {
+        "request_id": { "type": "string", "minLength": 1 }
+      }
+    },
+    "failed": {
+      "type": "object",
+      "required": ["request_id"],
+      "properties": {
+        "request_id": { "type": "string", "minLength": 1 }
+      }
+    }
+  }
+}
+```
