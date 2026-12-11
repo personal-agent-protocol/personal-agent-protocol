@@ -118,6 +118,15 @@ advice to gateways and bot defenses that answer unauthenticated requests with 40
 
 </Change>
 
+<Change title="MCP servers among Session header destinations" sections="5.2" issue="112">
+
+The examples of Session header destinations in 5.2 now name MCP servers: requests to an MCP server
+use the `url` of its `mcp` entry in `apis`. This is a clarification with no change in requirements.
+5.2 already requires the header on every request to a listed API, and section 7 already says MCP
+requests carry it.
+
+</Change>
+
 ### Guides {#v1-1-guides}
 
 Advice that goes with the spec. Guides aren't requirements.
