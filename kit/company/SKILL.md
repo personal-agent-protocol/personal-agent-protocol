@@ -66,6 +66,7 @@ node <skill-dir>/validate/index.ts report
   `plan/feedback.md` (label **Kit**) and tell the engineer about the dispute link.
 - Prefer staging or another test environment. `check` works against production too, but there it
   starts real Sessions and sends test messages to the company agent, so ask the engineer first.
+- To test a deployment on the engineer's machine, follow "Testing locally" in `validate/README.md`.
 - This version checks the survey, the foundation milestone, and the signed-out parts of the
   interfaces milestone, including browser sessions. For sign-in, handoff, Direct Conversations, and
   extensions, the checklist and the manual tests in each milestone file are the check. Don't report

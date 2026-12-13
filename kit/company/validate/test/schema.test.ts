@@ -48,6 +48,20 @@ test("organization.domain can have a port", () => {
         assert.equal(errors(domain), 1, domain);
 });
 
+test("a host without a dot gets its own message, pointing to testing locally", () => {
+    const message = (domain: string) =>
+        check("poppy.schema.json", { ...poppy, organization: { name: "A", domain } }).find(
+            (e) => e.path === "/organization/domain",
+        )?.message;
+    for (const domain of ["localhost", "localhost:3443"]) {
+        assert.match(message(domain)!, /with a dot/, domain);
+        assert.match(message(domain)!, /Testing locally/, domain);
+        assert.doesNotMatch(message(domain)!, /scheme or path/, domain);
+    }
+    assert.match(message("https://a.example/")!, /without a scheme or path/);
+    assert.equal(message("127.0.0.1:3443"), undefined);
+});
+
 test("type, required, and pattern errors have paths and plain messages", () => {
     const errors = check("poppy.schema.json", {
         ...poppy,

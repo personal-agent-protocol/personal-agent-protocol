@@ -9,6 +9,9 @@ sends test messages to the company agent. At the end of the run it tries to clos
 conversation it saw created, and the output says how many it closed and lists any it couldn't, so you
 can close them by hand.
 
+To run it against a deployment on your own machine, see [Testing locally](#testing-locally): it
+needs HTTPS, a host with a dot, and a few options.
+
 ## Requirements
 
 Node 22.18 or later (it runs the TypeScript directly). No dependencies and no install step. Run it
@@ -64,18 +67,55 @@ This writes to `.poppy/` and adds `.poppy/` to `.gitignore`:
 `keygen` won't replace an existing key without `--force`. Before each run, `check` fetches the
 hosted files and explains any mismatch with `.poppy/`.
 
-**Testing a local issuer.** With `--allow-private-addresses`, the validator connects to a local
-deployment, but your issuer should still refuse to fetch client metadata or a `jwks_uri` from a
-loopback or private address, so the `assertion.*` checks end in `invalid_client`. To run them,
-register the test Personal Agent with your issuer by hand: its `client_id` from `.poppy/config.json`,
-with the keys from `.poppy/jwks.json`. Do this only for local testing. In production, the issuer
-fetches them (4.1).
-
 This identity is for testing only, and its key is on your machine. Don't add it to a production
 allowlist.
 
-**Testing on another port.** Set `organization.domain` to the host and port, such as
-`shop.test:8443`, and list `https://shop.test:8443` in the issuer's `protected_resources` (3.1, 3.2).
+## Testing locally
+
+You can run `check` against a deployment on your own machine. A local run needs five things set up
+first, because the validator connects only the way a Personal Agent would:
+
+1. **Serve HTTPS.** Every URL must be HTTPS (spec 3), on your machine too. Put a small TLS proxy with
+   a self-signed certificate in front of your server. The certificate must name the host you use:
+   for an IP address, Node ignores the common name and needs it as an `IP:` subject alternative
+   name. For example:
+
+    ```sh
+    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 30 \
+      -keyout local-key.pem -out local-cert.pem -subj "/CN=127.0.0.1" \
+      -addext "subjectAltName=IP:127.0.0.1"
+    ```
+
+2. **Use a host with a dot.** `organization.domain` must be a domain name, such as `example.com`,
+   with its port when that isn't 443. A host without a dot, such as `localhost` or
+   `localhost:3443`, fails `discovery.schema`. Use `127.0.0.1:3443`, or a name with a dot that
+   points at your machine, such as `shop.test:3443` in `/etc/hosts`. Serve `poppy.json` on that
+   host and port, and list the same origin, such as `https://127.0.0.1:3443`, in the issuer's
+   `protected_resources` (3.1, 3.2).
+3. **Trust your certificate.** Give it to the validator with `NODE_EXTRA_CA_CERTS`, which Node reads
+   at startup. Don't turn off certificate checks.
+4. **Allow private addresses.** Pass `--allow-private-addresses`. Without it, the validator won't
+   connect to loopback, private, or link-local addresses.
+5. **Register the test Personal Agent by hand.** Run `keygen` with a base URL your local server
+   can host, such as `https://127.0.0.1:3443/poppy-test`, and serve `agent.json` and `jwks.json`
+   there. Your issuer should still refuse to fetch client metadata or a `jwks_uri` from a loopback
+   or private address, so the `assertion.*` checks end in `invalid_client` until you register the
+   test Personal Agent with your issuer by hand: its `client_id` from `.poppy/config.json`, with the
+   keys from `.poppy/jwks.json`. Do this only for local testing. In production, the issuer fetches
+   them (4.1).
+
+```sh
+NODE_EXTRA_CA_CERTS=./local-cert.pem \
+  node validate/index.ts check https://127.0.0.1:3443 --allow-private-addresses
+```
+
+**Use test backends.** Even on your machine, `check` starts real Sessions and sends test messages
+to your company agent. Point the local deployment at test environments of your support platform
+and other backends, not production.
+
+**Sign-in.** The validator never signs anyone in (see [Safety](#safety)). To test a real sign-in end
+to end, write your own test that signs a test account in as the test Personal Agent, then gets,
+refreshes, uses, and revokes its tokens. Check the rest of sign-in against `checklist.md`.
 
 ## What's checked
 

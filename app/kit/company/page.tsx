@@ -32,6 +32,7 @@ export const metadata: Metadata = {
 
 const REPO = REPO_URL.replace("https://github.com/", "");
 const ZIP = "/kit/implement-personal-agent-protocol.zip";
+const LOCAL_TESTING_HREF = `${REPO_URL}/blob/main/skills/implement-personal-agent-protocol/validate/README.md#testing-locally`;
 
 const INSTALL = [
     {
@@ -183,7 +184,9 @@ export default function Page() {
                     <li>
                         A deployment the validator can reach over HTTPS, in any environment. A test
                         environment is best, since the validator starts real Sessions and sends test
-                        messages to your company agent.
+                        messages to your company agent. To test on your own machine, see{" "}
+                        <a href={LOCAL_TESTING_HREF}>Testing locally</a> in the validator&rsquo;s
+                        README.
                     </li>
                     <li>
                         An HTTPS URL you control, to host the public files of the validator&rsquo;s

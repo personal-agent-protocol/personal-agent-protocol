@@ -177,3 +177,28 @@ test("browser codes and cookies are redacted in HTML, forms, JSON, and Set-Cooki
         "a=(redacted); Expires=Wed, 21 Oct 2026 07:28:00 GMT; Path=/\n__Host-b=(redacted); Path=/; Secure",
     );
 });
+
+test("an untrusted certificate error points to NODE_EXTRA_CA_CERTS", async () => {
+    const selfSigned: FetchLike = async () => {
+        throw new TypeError("fetch failed", {
+            cause: Object.assign(new Error("self-signed certificate"), {
+                code: "DEPTH_ZERO_SELF_SIGNED_CERT",
+            }),
+        });
+    };
+    const http = createHttp({ fetch: selfSigned, lookup: publicLookup });
+    const ex = await http.request({ url: "https://shop.test/" });
+    assert.match(ex.error!, /DEPTH_ZERO_SELF_SIGNED_CERT/);
+    assert.match(ex.error!, /NODE_EXTRA_CA_CERTS/);
+});
+
+test("an untrusted certificate error with its code on the error itself also gets the hint", async () => {
+    const selfSigned: FetchLike = async () => {
+        throw Object.assign(new Error("self-signed certificate"), {
+            code: "DEPTH_ZERO_SELF_SIGNED_CERT",
+        });
+    };
+    const http = createHttp({ fetch: selfSigned, lookup: publicLookup });
+    const ex = await http.request({ url: "https://shop.test/" });
+    assert.match(ex.error!, /NODE_EXTRA_CA_CERTS/);
+});

@@ -402,17 +402,28 @@ function hasPolicyCause(error: unknown): boolean {
     return cause instanceof PolicyError;
 }
 
+// TLS errors for a certificate Node doesn't trust, such as a self-signed one on a local deployment.
+const UNTRUSTED_CERTIFICATE = new Set([
+    "DEPTH_ZERO_SELF_SIGNED_CERT",
+    "SELF_SIGNED_CERT_IN_CHAIN",
+    "UNABLE_TO_VERIFY_LEAF_SIGNATURE",
+    "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+]);
+
 function describeError(error: unknown): string {
-    if (error instanceof Error) {
-        if (error.name === "TimeoutError" || error.name === "AbortError") return "timed out";
-        const cause = (error as Error & { cause?: unknown }).cause;
-        if (cause instanceof Error) {
-            const code = (cause as Error & { code?: string }).code;
-            return `${error.message}: ${code ? code + " " : ""}${cause.message}`;
-        }
-        return error.message;
-    }
-    return String(error);
+    if (!(error instanceof Error)) return String(error);
+    if (error.name === "TimeoutError" || error.name === "AbortError") return "timed out";
+    const cause = (error as Error & { cause?: unknown }).cause;
+    const code =
+        (cause instanceof Error ? (cause as Error & { code?: string }).code : undefined) ??
+        (error as Error & { code?: string }).code;
+    const message =
+        cause instanceof Error
+            ? `${error.message}: ${code ? code + " " : ""}${cause.message}`
+            : error.message;
+    return code && UNTRUSTED_CERTIFICATE.has(code)
+        ? `${message}. If this is your own self-signed certificate on a test deployment, pass it with NODE_EXTRA_CA_CERTS (see "Testing locally" in validate/README.md)`
+        : message;
 }
 
 export function header(exchange: Exchange, name: string): string | undefined {

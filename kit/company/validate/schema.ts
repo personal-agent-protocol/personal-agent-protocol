@@ -13,14 +13,24 @@ type Schema = boolean | { [keyword: string]: unknown };
 
 type Scope = { root: Schema; refs: Record<string, object>; depth: number };
 
+// A host without a dot, with an optional port, such as localhost:3443. organization.domain
+// must be a domain name, so it fails the domain pattern, and the general message would blame a
+// scheme or path.
+const DOTLESS_HOST = /^[A-Za-z0-9-]+(:[0-9]*)?$/;
+
+const DOMAIN_MESSAGE = (value: string) =>
+    DOTLESS_HOST.test(value)
+        ? 'must be a domain name with a dot, such as example.com or example.com:8443. A host without a dot, such as localhost, isn\'t accepted. To test on your own machine, use 127.0.0.1 and your port, such as 127.0.0.1:3443; see "Testing locally" in validate/README.md'
+        : "must be a domain name, such as example.com, without a scheme or path";
+
 // Messages for the patterns the Poppy schemas use, so errors read as plain English.
-const PATTERN_MESSAGES: [RegExp, string][] = [
+const PATTERN_MESSAGES: [RegExp, string | ((value: string) => string)][] = [
     [/^\^https:\/\/\[\^\?#\]\+\$$/, "must be an HTTPS URL without a query or fragment"],
     [/^\^https:\/\//, "must be an HTTPS URL"],
     [/^\^\[A-Za-z0-9_-\]\{1,256\}\$$/, "must be 1 to 256 characters, each a letter, digit, - or _"],
     [/^\^\[0-9\]\+\\\.\[0-9\]\+\$$/, 'must be "major.minor", such as "0.1"'],
     [/^\^\[0-9\]\{4\}-/, "must be an RFC 3339 date and time, such as 2026-10-02T17:15:00-07:00"],
-    [/^\^\[A-Za-z0-9\]\(/, "must be a domain name, such as example.com, without a scheme or path"],
+    [/^\^\[A-Za-z0-9\]\(/, DOMAIN_MESSAGE],
     [/^\^\[\\x21/, "must be a scope name without spaces or quotes"],
     [/^\^\[A-Z\]\+\$$/, "must be an HTTP method in capitals, such as POST"],
     [/^\^\[A-Za-z0-9_-\]\{43\}\$$/, "must be a base64url SHA-256 hash (43 characters)"],
@@ -187,12 +197,14 @@ function validate(schema: Schema, value: unknown, path: string, scope: Scope): S
             });
         }
         if (typeof s.pattern === "string" && !new RegExp(s.pattern, "u").test(value)) {
-            const known = PATTERN_MESSAGES.find(([p]) => p.test(s.pattern as string));
+            const known = PATTERN_MESSAGES.find(([p]) => p.test(s.pattern as string))?.[1];
+            const message =
+                typeof known === "function"
+                    ? known(value)
+                    : (known ?? `must match the pattern ${s.pattern}`);
             errors.push({
                 path,
-                message:
-                    (known ? known[1] : `must match the pattern ${s.pattern}`) +
-                    ` (got ${JSON.stringify(value)})`,
+                message: message + ` (got ${JSON.stringify(value)})`,
             });
         }
     }
