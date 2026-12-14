@@ -2,7 +2,7 @@ import { readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import {
     LATEST,
-    SHARED_TABS,
+    SHARED_FILES,
     VERSION_ENTRIES,
     VERSIONED_SLUGS,
     VERSIONS,
@@ -90,7 +90,7 @@ function versionProblems(): string[] {
             }
         }
     }
-    const shared = new Set(SHARED_TABS.flatMap((tab) => tab.pages.map((p) => p.file)));
+    const shared = new Set(SHARED_FILES);
     for (const file of mdxFiles(join(CONTENT, "shared"))) {
         if (!shared.has(file)) {
             problems.push(`content/${file} isn't a page in content/docs.ts.`);

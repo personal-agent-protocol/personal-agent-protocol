@@ -45,7 +45,14 @@ export type DocsTab = {
 };
 
 type PageInfo = Omit<DocsPage, "href" | "file" | "sha256">;
-type TabInfo = { title: string; versioned?: boolean; pages: PageInfo[] };
+type TabInfo = {
+    title: string;
+    versioned?: boolean;
+    // The site leaves out the tab and its pages until it has at least this many pages, such as
+    // RFCs, whose about page alone isn't worth showing.
+    minPages?: number;
+    pages: PageInfo[];
+};
 
 // Every tab and page, in site order. A versioned page is in each version whose entry in
 // versions.json lists it.
@@ -81,6 +88,21 @@ const TABS: TabInfo[] = [
                 title: "Personal Agent Protocol: Archived versions",
                 description:
                     "What changed in versions 0.1 and 0.2 of the Personal Agent Protocol specification, extensions, and guides, and which changes affected existing implementations.",
+                outlineDepth: 2,
+                kit: false,
+            },
+        ],
+    },
+    {
+        title: "RFCs",
+        minPages: 2,
+        pages: [
+            {
+                slug: "rfcs",
+                navTitle: "About RFCs",
+                title: "Personal Agent Protocol: RFCs",
+                description:
+                    "Proposed changes to Personal Agent Protocol in active development, open for feedback before they can be adopted.",
                 outlineDepth: 2,
                 kit: false,
             },
@@ -312,8 +334,15 @@ export const LATEST = VERSIONS.find((v) => !v.draft) ?? NEWEST;
 // the menu links to.
 export const OLDER_VERSIONS = VERSIONS.filter((v) => ["0.1", "0.2"].includes(v.id));
 
-// The tabs that aren't versioned.
-export const SHARED_TABS: DocsTab[] = TABS.filter((tab) => !tab.versioned).map(sharedTab);
+// The tabs that aren't versioned, without those that have fewer pages than their `minPages`.
+export const SHARED_TABS: DocsTab[] = TABS.filter(
+    (tab) => !tab.versioned && tab.pages.length >= (tab.minPages ?? 1),
+).map(sharedTab);
+
+// The content file of every shared page, including those of tabs the site leaves out for now.
+export const SHARED_FILES: string[] = TABS.filter((tab) => !tab.versioned).flatMap((tab) =>
+    tab.pages.map((page) => `shared/${page.slug}.mdx`),
+);
 
 // The slugs of every versioned page.
 export const VERSIONED_SLUGS = TABS.filter((tab) => tab.versioned).flatMap((tab) =>

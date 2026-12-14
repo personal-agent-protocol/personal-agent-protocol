@@ -14,6 +14,10 @@ Each page is one MDX file, in one place:
   the current status, and `changelog/archive`, which has the changelog of the versions in
   `OLDER_VERSIONS` in `docs.ts`. The version menu leaves those versions out and links to the
   archive. They have one copy, which describes the latest published version, served at `/docs/<slug>`.
+- `shared/rfcs/<name>.mdx`: an RFC, a proposed change that isn't part of any version, served at
+  `/docs/rfcs/<name>`, such as `/docs/rfcs/signed-approvals`. It links to its public issue for
+  feedback. Add each one to the RFCs tab in `docs.ts`, with `kit: false`. The tab, with its about
+  page `shared/rfcs.mdx`, appears only once it has an RFC.
 - `versions/versions.json`: the versions, newest first. Only the first can be a draft, which lists
   its pages. A published version also has the date it was published and each page's SHA-256.
 - `docs.ts`: the tabs and pages in site order, with each page's title, description, and outline
