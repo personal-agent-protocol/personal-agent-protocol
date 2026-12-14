@@ -1,0 +1,450 @@
+# Assertion Sign-In
+
+**Status:** Proposed. **Discussion:** [issue
+139](https://github.com/personal-agent-protocol/personal-agent-protocol/issues/139). **Against:**
+the [1.1 draft](/docs/1.1/spec).
+
+This is an [RFC](/docs/rfcs), not part of the specification. Its text can change, and neither side
+has to support it.
+
+## Summary {#summary}
+
+Today a personal agent gets access to a user's account at a company by sending the user to the
+company's page (Direct or Device Sign-In), or by handling the user's password (Mediated Sign-In).
+
+In Assertion Sign-In, the personal agent signs the user in with a signed statement of who the user
+is, from an issuer the company trusts, usually without sending the user to the company's page. It
+can also create an account. The statement is an Identity Assertion JWT Authorization Grant
+([ID-JAG](https://datatracker.ietf.org/doc/draft-ietf-oauth-identity-assertion-authz-grant/)), an
+IETF draft that is already used in enterprise products, where the issuer is the company's own
+identity provider.
+
+Websites already let people sign in through social login: a browser redirect, after which the site
+sets its own session cookie. An agent driving a browser can go through that today, but it ends up
+with a cookie. The cookie doesn't necessarily give the agent an identity of its own, it can't be
+stepped up with OAuth, and it doesn't work at endpoints other than the website, such as APIs and
+MCP servers. Assertion Sign-In gives personal agents the same step, without the browser, and the
+result is an OAuth access token that works with Poppy.
+
+ID-JAG was designed for enterprises, where the identity provider already manages the accounts. This
+RFC adapts it for consumers:
+
+- Each company lists the issuers it trusts in `poppy.json`, with settings for each one.
+- The first time a user comes through an issuer, the company links them to an account, and the
+  company chooses how for each issuer: the user signs in on the company's page once, or, for an
+  issuer it trusts to vouch for email addresses, the company links by the address. From then on,
+  the company finds the account by the issuer and the issuer's identifier for the user.
+- A company can create an account after the user accepts its terms, in the same request.
+- Sign-in returns no refresh token, as ID-JAG advises. When the access token expires, the personal
+  agent gets a new assertion, so signing out at the issuer ends access.
+
+## Who it depends on {#depends-on}
+
+- **Personal agents** that present assertions.
+- **Companies** that accept them.
+- **Issuers**, of two kinds:
+    - **The personal agent's operator**, vouching for its own users. This works between the operator
+      and the company, with no one else involved.
+    - **An identity provider the user already signs in to**, such as the consumer providers behind
+      social login. This is what most consumer companies want, and it works only once those providers
+      issue ID-JAG assertions.
+
+## Path to adoption {#adoption}
+
+Before this RFC moves into the specification, we want to make sure it works for everyone who would
+implement it. That means input from:
+
+- **The authors of ID-JAG**, so this profile stays consistent with the draft as it changes.
+- **Major identity providers**, which would issue assertions to personal agents.
+- **Personal agents**, which would get and present the assertions.
+- **Companies**, which would accept them and link them to accounts.
+
+We'll work out with them what it takes to move into the specification. Comment or give feedback
+on [issue 139](https://github.com/personal-agent-protocol/personal-agent-protocol/issues/139).
+
+## Proposed text {#text}
+
+The sections below are new sections of the specification. Section numbers and references, such as
+(4.7), are those of the [1.1 draft](/docs/1.1/spec). The new section is 4.8, and the current 4.8,
+What Poppy adds to OAuth, becomes 4.9.
+
+### New section 4.8: Assertion Sign-In {#assertion-sign-in}
+
+In Assertion Sign-In, the Personal Agent signs the User in with a signed statement of who the User
+is, from an issuer the Company trusts, usually without sending the User to the Company's page. It
+can also create an account for a User who has none. The statement is an Identity Assertion JWT
+Authorization Grant (ID-JAG, [draft-ietf-oauth-identity-assertion-authz-grant-06](https://datatracker.ietf.org/doc/draft-ietf-oauth-identity-assertion-authz-grant/06/)),
+which the Personal Agent presents at the `token_endpoint` with the JWT bearer grant ([RFC
+7523](https://www.rfc-editor.org/rfc/rfc7523) §2.1). This version profiles draft 06. ID-JAG is still
+an Internet-Draft, and later versions of this protocol will follow it as it changes.
+
+The issuer is either the Personal Agent's operator, vouching for its own Users, or an identity
+provider the User signs in to, such as their email provider, which can vouch for its Users to any
+Personal Agent. One issuer can be both. How the Personal Agent gets the assertion from an identity
+provider, such as by the Token Exchange that ID-JAG describes, is between them.
+
+`sub` is the issuer's identifier for the User, as ID-JAG requires (§5.2, §6.3): unique within the
+issuer, and the same in every assertion for this Company, whichever Personal Agent asks for it. It
+can be public, the same at every Company, or pairwise, different at each Company, as some identity
+providers do to offer anonymity. Pairwise identifiers keep Companies from matching a User by `sub`.
+The issuer authenticated the User, not the Company, and an assertion proves only what its issuer
+says (10.9).
+
+**Offering it.** A Company offers Assertion Sign-In by listing
+`urn:ietf:params:oauth:grant-type:jwt-bearer` in its issuer's `grant_types_supported` (3.2), and
+`auth.assertion` in `poppy.json` (3.1):
+
+```json label="Excerpt from poppy.json"
+"auth": {
+  "assertion": {
+    "issuers": [
+      {
+        "issuer": "https://agent.example",
+        "scopes": ["orders:read"],
+        "max_auth_age": 86400,
+        "account_creation": true
+      },
+      {
+        "issuer": "https://accounts.mail.example",
+        "link_by_email": true,
+        "scopes": ["orders:read", "orders:write"],
+        "max_auth_age": 3600,
+        "account_creation": true
+      }
+    ]
+  }
+}
+```
+
+`issuers` lists the issuers the Company accepts. Each entry holds all of that issuer's settings, so
+a Company can treat each issuer differently. An entry has:
+
+- `issuer`, the issuer identifier, an HTTPS URL. The Company compares it with the assertion's `iss`
+  character for character, including the path. Each issuer appears in at most one entry.
+- `link_by_email`, optional, `true` if the User can skip the Company's page the first time, on the
+  strength of the issuer's `email`. The Company then takes the issuer's word that the address
+  belongs to the User. It links an existing account with that address in the token request only if
+  it has also verified the address on that account itself, among other checks (below), and creates
+  a new account with the address as verified. Defaults to `false`: the first time a User comes
+  through this issuer, they sign in to their account, or sign up, on the Company's page, and the
+  Company links the account then. A Company leaves it `false` for an issuer that isn't
+  authoritative for the address (`email`, below), or that it doesn't trust to sign in to its
+  accounts (10.9). Either way, later Assertion Sign-Ins find the account by `iss` and `sub`.
+- `scopes`, the scopes Assertion Sign-In through this issuer can grant without the User approving
+  them on the Company's page (4.7, below).
+- `max_auth_age`, the most seconds that can have passed since the issuer authenticated the User
+  (`auth_time`, below).
+- `account_creation`, optional, `true` if a User with no account can get one through this issuer.
+  Defaults to `false`. When `link_by_email` is `true`, the Company creates the account in the token
+  request, once the User accepts its terms (`terms_required`, below). Otherwise the User signs up on
+  the Company's page.
+
+A Personal Agent MUST ignore fields it doesn't recognize, so later versions can add them. Below,
+"the issuer's entry" is the entry whose `issuer` matches the assertion's `iss`, and `link_by_email`,
+`scopes`, `max_auth_age`, and `account_creation` mean that entry's. A Personal Agent that can get
+assertions from more than one listed issuer chooses one whose entry covers the task, such as its
+`scopes`.
+
+A Company that sets `auth.disabled` MUST NOT list `auth.assertion` (3.2). A Company that lists
+`auth.assertion` MUST offer Direct or Device Sign-In, which `link_required` uses.
+
+**The assertion.** The assertion follows ID-JAG, with these rules:
+
+- Its `typ` header is `oauth-id-jag+jwt`. Companies MUST accept assertions signed with `ES256`
+  and with `RS256`, and MAY accept other asymmetric algorithms, such as ML-DSA ([RFC
+  9964](https://www.rfc-editor.org/rfc/rfc9964)). They MUST reject `none` and symmetric algorithms
+  such as `HS256`, and check `alg` against the key that verifies it, as [RFC
+  8725](https://www.rfc-editor.org/rfc/rfc8725) §3.1 requires.
+- `iss` MUST exactly match an entry in `issuers`. The Company gets the issuer's keys from the
+  `jwks_uri` in the issuer's metadata, at `{iss}/.well-known/openid-configuration` or, if the
+  issuer doesn't publish that, its authorization server metadata ([RFC
+  8414](https://www.rfc-editor.org/rfc/rfc8414)). The metadata's `issuer` MUST equal `iss`. The
+  Company MUST ignore keys and key URLs in the assertion's header. The Company MUST
+  reject an assertion with a `tenant` claim, which ID-JAG uses for an issuer that serves many
+  organizations under one `iss`: this version supports only issuers whose `iss` and `sub` identify
+  the User on their own.
+- `aud` MUST be the Company's issuer, as a single string, as for client assertions (4.1).
+- `client_id` MUST equal the `client_id` of the Personal Agent, which authenticates the token
+  request with its client assertion (4.1). A Company that accepts an issuer's assertions only for
+  the issuer's own Personal Agent, or only for some Personal Agents, refuses others with
+  `unauthorized_client`.
+- `sub` is the issuer's identifier for the User, as above. The Company MUST NOT find
+  an account by `aud_sub`, which ID-JAG defines as the Company's own identifier for the User: an
+  issuer could name any account with it, and the Company would have nothing to check it against.
+- It MUST include `iat`, a unique `jti`, and an `exp` at most 300 seconds after `iat`. The Company
+  MUST accept each `jti` from an issuer only once, and remember it until `exp`. This is stricter
+  than for client assertions (4.1), because an assertion can link or create an account.
+- It MUST include `auth_time`, when the issuer last authenticated the User. The Company rejects an
+  assertion whose `auth_time` is more than the issuer's `max_auth_age` seconds old.
+- It MAY include `email`, and other claims, as [OpenID Connect
+  Core](https://openid.net/specs/openid-connect-core-1_0.html#StandardClaims) §5.1 defines them, such
+  as `name`. The issuer includes `email` only when it has verified that the address belongs to the
+  User, and includes any claim only when the User approved sharing it with this Company (below).
+  `email` is authoritative only from the issuer that provides the address, such as the email
+  provider that runs its domain. From any other issuer, including an operator, it says only that the
+  issuer verified the address at some point, such as with a one-time code, and each Company decides
+  whether to rely on it, through `link_by_email` (above). An identity provider's accounts can also
+  have addresses it doesn't provide, so a Company MAY treat `link_by_email` as `false` for those,
+  using the signals the issuer documents, such as a claim naming the domain it hosts.
+
+**Signing in.** The Personal Agent sends a token request with the grant type, the assertion, its
+client assertion, and `scope` as in 4.7:
+
+```http label="Request: Personal Agent → Company"
+POST https://auth.example.com/oauth/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer
+&assertion=eyJ0eXAiOiJvYXV0aC1pZC1qYWcrand0Ii…
+&scope=orders%3Aread
+&client_id=https%3A%2F%2Fagent.example%2Fagent.json
+&client_assertion_type=urn%3Aietf%3Aparams%3Aoauth%3Aclient-assertion-type%3Ajwt-bearer
+&client_assertion=eyJhbGciOiJFUzI1NiIs…
+```
+
+The Company recognizes an account by the assertion's `iss` and `sub` together, which it stores
+when it links or creates the account, as sites do today for an account that signs in with a social
+sign-in provider. The Company uses `email` only to find an existing account to link the first time,
+under the rules below, never to sign in to an account already linked. Email is the only claim this
+version links accounts by. A later version could add others, such as a phone number:
+
+1. If an account is linked to the assertion's `iss` and `sub`, the Company returns the token
+   response in 4.7.
+2. Otherwise, if the assertion's `email` is the email address of an account, the Company MAY link
+   that account to `iss` and `sub` in the token request only if all of these hold, and otherwise
+   returns `link_required`:
+    - the issuer's `link_by_email` is `true`;
+    - the address belongs to exactly one account;
+    - the Company verified the address on the account itself; and
+    - the account has no passkey or second factor, which the issuer's word would bypass.
+
+    When it links an account this way, the Company MUST notify the account holder, such as by email
+    to the account's address, and then returns the token response.
+
+3. Otherwise, if the issuer's `account_creation` is `true` and the assertion has `email`:
+    - with `link_by_email` set to `true`, the Company creates an account linked to `iss` and `sub`
+      if the request has `terms_accepted` equal to its current `terms_uri`, and returns the token
+      response. Without it, the Company returns `terms_required` (below);
+    - otherwise, it returns `link_required`, and the User signs up on its page.
+4. Otherwise, it returns `account_required`.
+
+A request without `terms_accepted` never creates an account, so the Personal Agent doesn't need to
+know whether the User has one before it signs in.
+
+**Accepting terms.** The Company returns `terms_required` when it would create an account in the
+token request if the User accepts its terms:
+
+```json label="Response: Company → Personal Agent (HTTP 400)"
+{
+  "error": "terms_required",
+  "terms_uri": "https://example.com/terms"
+}
+```
+
+`terms_uri` is the HTTPS URL of the terms. The Personal Agent shows them to the User, with the
+Company's `organization.name` and domain, and asks whether to create the account. If the User
+accepts, it sends the token request again with a new assertion, because each assertion is
+single-use, and `terms_accepted` set to `terms_uri`:
+
+```http label="Request: Personal Agent → Company"
+POST https://auth.example.com/oauth/token
+Content-Type: application/x-www-form-urlencoded
+
+grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer
+&assertion=eyJ0eXAiOiJvYXV0aC1pZC1qYWcrand0Ii…
+&scope=orders%3Aread
+&terms_accepted=https%3A%2F%2Fexample.com%2Fterms
+&client_id=https%3A%2F%2Fagent.example%2Fagent.json
+&client_assertion_type=urn%3Aietf%3Aparams%3Aoauth%3Aclient-assertion-type%3Ajwt-bearer
+&client_assertion=eyJhbGciOiJFUzI1NiIs…
+```
+
+If `terms_accepted` isn't the Company's current `terms_uri`, such as after the Company changed them,
+it returns `terms_required` again with the new `terms_uri`. If the User declines, the Personal Agent
+doesn't send the request, and no account is created.
+
+**Linking on the Company's page.** `link_required` means the User signs in to their account on the
+Company's own page, or signs up there, once, before the Company links the account to the
+assertion's `iss` and `sub`. The User signs in the way they usually sign in to this account, such
+as with its password, a passkey, or the social sign-in it uses. They don't sign in to the
+assertion's issuer again: the assertion already shows who the User is at the issuer, so the page
+only has to show that the account is theirs.
+
+```json label="Response: Company → Personal Agent (HTTP 400)"
+{
+  "error": "link_required",
+  "link_id": "lnk_7Tq2",
+  "expires_in": 600
+}
+```
+
+1. The Personal Agent starts Direct or Device Sign-In (4.2, 4.3), with `link_id` added to the
+   authorization request or the device authorization request, and the scopes it needs. `link_id`
+   tells the Company which assertion the sign-in is for. It is a short reference, because the
+   assertion itself is single-use and short-lived, and doesn't belong in a URL.
+2. The User signs in on the Company's page, or signs up if they have no account and the issuer's
+   `account_creation` is `true`. The Company shows its consent page and, for a new account, its
+   terms.
+3. The Company links the account to `iss` and `sub` only if the account has the assertion's
+   `email`, verified by the Company, and the sign-in comes from the `client_id` that got the
+   `link_id`. This check stops someone who forwards the link to another person from linking that
+   person's account to their own `iss` and `sub` (10.8). If the account doesn't have the address,
+   the sign-in still returns tokens, but the Company doesn't link the account.
+4. The sign-in returns tokens as usual (4.7). Later Assertion Sign-Ins find the account by `iss`
+   and `sub`, without the page.
+
+For example, a User whose account at a pharmacy has a password asks their Personal Agent to refill a
+prescription. The Personal Agent's operator is the issuer, and the pharmacy doesn't set
+`link_by_email` for it. The pharmacy returns `link_required`, and the User enters their pharmacy
+password once on the pharmacy's page. Later refills sign in with an assertion alone.
+
+The Company returns `link_required` only for an assertion with `email`. A `link_id` is single-use,
+and expires after `expires_in` seconds. `link_required`, `link_id`, `terms_required`,
+`terms_accepted`, and `account_required` are Poppy's additions: ID-JAG itself is a single request
+with no second step.
+
+**Scopes.** A Company that links or creates an account in the token request does so on the issuer's
+word, without its own page. It MAY grant less through Assertion Sign-In than through Direct Sign-In,
+and says what it granted in `scope` (4.7). It MUST grant only scopes that the Personal Agent
+requested and that are either in the issuer's `scopes`, or that the User has approved on the
+Company's page for the account linked to `iss` and `sub`, through `link_required` or a later Direct
+or Device Sign-In. A Personal Agent that needs more than Assertion Sign-In grants uses Direct or
+Device Sign-In.
+
+**The User's approval.** The Personal Agent MUST get the User's approval once, before it first gets
+an assertion for a Company. It MUST show, from the entry of the issuer it will use:
+
+- the Company's `organization.name` and domain;
+- the scopes, with their descriptions (4.7);
+- the claims the assertion shares, such as the User's email address;
+- that the Company may link an existing account that has that email address;
+- that the User may need to sign in or sign up on the Company's page once; and
+- if the issuer's `account_creation` is `true`, that the Company may create an account if the User
+  has none. The Personal Agent shows the terms only if the Company returns `terms_required`.
+
+The Personal Agent sends `terms_accepted` only when the User accepted those terms. The approval and
+`terms_accepted` are the Personal Agent's statements, and the Company can't verify them (10.9).
+
+**Tokens.** Assertion Sign-In returns the token response in 4.7 without a refresh token, as ID-JAG
+advises (§4.4.4), and the Company MUST NOT include one. When the access token expires, the Personal
+Agent gets a new assertion from the issuer and signs in again (10.9). With no refresh token to
+revoke, the Personal Agent revokes or signs out (4.6, 5.5) by revoking its access tokens for the
+account at the `revocation_endpoint`, with `token_type_hint=access_token`. A Company that offers
+Assertion Sign-In MUST support revoking them. The sign-in on the Company's page after
+`link_required` is Direct or Device Sign-In, and the Company decides whether it returns a refresh
+token. Without one, the Personal Agent gets a new assertion when the access token expires, as above.
+The account stays linked to `iss` and `sub` after sign-out, so the User's next Assertion Sign-In
+finds it. Replacing a User ID (5.1) doesn't change the issuer's `sub`, so the next Assertion Sign-In
+can find the same account.
+
+**Errors.** Errors are OAuth error responses from the token endpoint, with HTTP 400. The usual token
+endpoint errors also apply, such as `invalid_client`:
+
+| Error                 | Meaning                                                                                                                                                                                     |
+| --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `link_required`       | The User signs in or signs up on the Company's page, through Direct or Device Sign-In with `link_id`, before the Company links the account.                                                 |
+| `terms_required`      | No account matches, and the Company would create one if the User accepts the terms at `terms_uri`. Send again with `terms_accepted` and a new assertion.                                    |
+| `account_required`    | No account matches, and the Company won't create one: the issuer's `account_creation` isn't `true`, or the assertion has no `email`. The User can sign up on the Company's website instead. |
+| `invalid_grant`       | The assertion fails a check above, such as an issuer the Company doesn't list or an `auth_time` older than `max_auth_age`.                                                                  |
+| `access_denied`       | The Company refuses this sign-in.                                                                                                                                                           |
+| `invalid_scope`       | The scopes are missing or unknown, or none of them can be granted through Assertion Sign-In.                                                                                                |
+| `unauthorized_client` | The Company doesn't offer Assertion Sign-In to this Personal Agent, even from a listed issuer (4.1). Use Direct or Device Sign-In instead.                                                  |
+
+### New section 10.9: What an assertion proves {#assertion-trust}
+
+An assertion in Assertion Sign-In (4.8) proves what its issuer says: that it authenticated a User at
+`auth_time`, and that this User is `sub` at this Company. A Company that lists an issuer trusts it
+as it trusts a social sign-in provider today.
+
+- **The email address.** An issuer's `email` says only that it verified the address at some time,
+  and `auth_time` doesn't say when. Addresses get reassigned, and work addresses outlast jobs. Only
+  the provider of an address is authoritative for it (4.8). With `link_by_email` set to `true`, the
+  issuer can sign in to any account with an address it names that has no passkey or second factor,
+  so an issuer that is compromised or careless can take over every such account. A Company sets
+  `link_by_email` only for issuers it trusts that much, and follows each issuer's guidance on when
+  its `email` can be relied on. A later version that lets Companies link accounts by another claim,
+  such as a phone number, needs to weigh the same risks for it.
+- **Linking on the Company's page.** Without `link_by_email`, and whenever the Company returns
+  `link_required`, the User proves the account is theirs the way the Company already accepts, such
+  as with a passkey, and sees the Company's consent page and terms. The Company then needs to trust
+  the issuer only to recognize the same User again. Assertion Sign-In through such an issuer adds
+  one step: the first time at each Company.
+- **Operators as issuers.** An operator that issues assertions for its own Users vouches for
+  itself: the assertion adds its signature, but nobody else's check. A Company can accept such an
+  issuer's assertions only for that operator's own Personal Agent, and refuse others with
+  `unauthorized_client`. An issuer that is also an identity provider, such as a company that runs
+  both a Personal Agent and a sign-in service, uses one entry. The Company tells the two uses apart
+  by `client_id`, and refuses the ones it doesn't accept.
+- **Approval and terms.** The Company sees no consent page. The User's approval and
+  `terms_accepted` are the Personal Agent's statements, as an approval is in the [Operations
+  extension](/docs/extensions/operations). A Company that needs its own evidence that the User
+  agreed gets it on its own page, through Direct or Device Sign-In.
+- **Forwarded links.** After `link_required`, the Company links only an account that has the
+  assertion's email address. Someone who forwards the sign-in link to another person (10.8) can't
+  link that person's account to their own `iss` and `sub`.
+- **Privacy.** A public `sub`, or an email address, is the same at every Company, so it links a
+  User's accounts across Companies, which pairwise User IDs (5.1) otherwise prevent. An issuer can
+  keep Companies apart with a pairwise `sub` and a relay address that is different at each Company,
+  as some identity providers do to offer anonymity. The issuer that provides a relay address is
+  authoritative for it. The issuer includes `email` only when the User approved sharing it with that
+  Company.
+- **Whether an account exists.** `link_required` and `terms_required` tell the Personal Agent
+  whether the Company has an account with the assertion's email address. Only a Personal Agent with
+  an assertion from a listed issuer can learn this, for an address the issuer vouches for, with the
+  User's approval (4.8).
+- **Signing out at the issuer.** Assertion Sign-In returns no refresh token, so the issuer controls
+  how long the Personal Agent keeps access: once the User signs out there, or the issuer disables
+  the account, access ends when the Company's access tokens expire. An operator issuer is the
+  Personal Agent itself, so it gives the User no separate place to sign out. A browser joined to
+  the Session with such a token (section 6) is different: its cookie lasts as long as the Company
+  chooses, and the Company has no way to learn that the User signed out at the issuer, so the
+  browser can stay signed in after the Personal Agent's access tokens stop working.
+- **Audience and replay.** The assertion names the Company's issuer in `aud`, is bound to the
+  Personal Agent by `client_id`, and is accepted once (10.4).
+
+### Changes to other sections {#changes}
+
+- **1.1 [Protocol layers](/docs/1.1/spec#layers) and 4 [OAuth](/docs/1.1/spec#oauth):** references
+  to What Poppy adds to OAuth change from 4.8 to 4.9.
+- **2 [Terms](/docs/1.1/spec#terms):** adds Assertion Sign-In: the Personal Agent signs the User in
+  with an assertion from an issuer the Company trusts, without the Company's page, and can create an
+  account (4.8).
+- **3.1 [Fields](/docs/1.1/spec#fields):** `auth` gains `assertion`, the issuers Assertion Sign-In
+  accepts, each with its own settings (4.8).
+- **3.2 [OAuth server](/docs/1.1/spec#oauth-server):** a Personal Agent MUST NOT start Assertion
+  Sign-In with a Company that sets `auth.disabled`, as for the other sign-in methods.
+  `grant_types_supported` lists `urn:ietf:params:oauth:grant-type:jwt-bearer` for Assertion
+  Sign-In, with `auth.assertion` in `poppy.json`.
+- **4 [OAuth](/docs/1.1/spec#oauth):** `grant_types_supported` advertises Direct, Device, and
+  Assertion Sign-In.
+- **4.2 [Direct Sign-In](/docs/1.1/spec#direct-sign-in):** after Assertion Sign-In returns
+  `link_required`, the authorization request, or the pushed request with PAR, includes the
+  `link_id` it returned. The Company uses it to link the account the User signs in to, or signs up
+  for, to the assertion's issuer and subject. It rejects an unknown, used, or expired `link_id`, or
+  one from another `client_id`, with `invalid_request`.
+- **4.3 [Device Sign-In](/docs/1.1/spec#device-sign-in):** after Assertion Sign-In returns
+  `link_required`, the device authorization request includes the `link_id` it returned, as in
+  Direct Sign-In.
+- **4.4 [Refresh tokens](/docs/1.1/spec#refresh-tokens):** every sign-in returns a refresh token
+  except Assertion Sign-In, and the sign-in after its `link_required` if the Company chooses. The
+  Personal Agent doesn't send `offline_access` in Assertion Sign-In.
+- **4.6 [Revocation](/docs/1.1/spec#revocation) and 5.5 [Ending Sessions and signing
+  out](/docs/1.1/spec#ending-sessions):** after Assertion Sign-In, which has no refresh token, the
+  Personal Agent revokes and signs out by revoking its access tokens (4.8).
+- **4.9 [What Poppy adds to OAuth](/docs/1.1/spec#oauth-additions):** a refresh token comes from
+  every sign-in other than Assertion Sign-In. Adds that Assertion Sign-In profiles ID-JAG with the
+  JWT bearer grant: the issuers a Company trusts and the settings for each, whether it relies on
+  their email addresses, signing in once on the Company's page to link an account, and account
+  creation.
+- **6 [Web browsing](/docs/1.1/spec#web-browsing):** when `poppy:browser-sign-in` gives the
+  account's full access on the website, the User approves it like any other scope: on the Company's
+  page in Direct and Device Sign-In, and through the Personal Agent in Assertion Sign-In (4.8).
+- **11 [References](/docs/1.1/spec#references):** adds
+  [draft-ietf-oauth-identity-assertion-authz-grant-06](https://datatracker.ietf.org/doc/draft-ietf-oauth-identity-assertion-authz-grant/06/)
+  and [RFC 9964](https://www.rfc-editor.org/rfc/rfc9964) to Sign-in.
+- **[UCP extension](/docs/1.1/extensions/ucp#authorization), Identity and authorization:** UCP's
+  Accelerated IdP Flow presents an identity provider's grant the same way, with the JWT bearer grant
+  at the Company's `token_endpoint`. A Company that offers both MUST also list each `auth.assertion`
+  issuer in its UCP identity linking `config.providers`, so the two protocols don't disagree about
+  which issuers it trusts. `config.providers` can also list providers whose grants aren't ID-JAG,
+  which Assertion Sign-In doesn't accept.

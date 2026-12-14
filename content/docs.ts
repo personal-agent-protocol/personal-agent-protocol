@@ -106,6 +106,15 @@ const TABS: TabInfo[] = [
                 outlineDepth: 2,
                 kit: false,
             },
+            {
+                slug: "rfcs/assertion-sign-in",
+                navTitle: "Assertion Sign-In",
+                title: "Personal Agent Protocol: Assertion Sign-In RFC",
+                description:
+                    "A proposed way for a personal agent to sign a user in to a company with an ID-JAG assertion from an issuer the company trusts, without the company's sign-in page.",
+                outlineDepth: 3,
+                kit: false,
+            },
         ],
     },
     {
