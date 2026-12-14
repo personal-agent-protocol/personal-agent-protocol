@@ -1,6 +1,6 @@
 # Contributing
 
-Feedback on the specification and fixes to the site are welcome.
+Feedback on the specification and reports of problems with the site are welcome.
 
 ## Feedback on the specification
 
@@ -13,19 +13,18 @@ a review.
 Report vulnerabilities privately, as [SECURITY.md](SECURITY.md) describes, not in a public issue
 or pull request.
 
-## Changes to this repository
+## Issues
 
-Open a pull request against `main`. Keep each pull request to one change, and describe what it
-changes and why. Before you open it, run:
+Opening a GitHub issue is the preferred way to contribute to the protocol.
 
-```sh
-pnpm install --frozen-lockfile
-pnpm typecheck
-pnpm format:check
-pnpm build
-```
+Most of the work on a change is figuring out what it should do: the problem it solves, the behavior
+it specifies, and the cases it has to handle. That conversation happens in the issue, and it's where
+outside contributions make the biggest difference.
 
-See the [README](README.md) for how to run the site locally.
+Once the discussion settles what the change should do, writing it is usually quick. The
+specification authors take it from there and credit the people who helped shape it. That's why we
+ask for issues rather than pull requests. If draft text would help explain your idea, you're welcome
+to post it in a comment on the issue.
 
 ## License for contributions
 

@@ -86,7 +86,8 @@ hosts, a small script on the home page sends old `/?page=spec` links to the late
 
 To send feedback on the specification, see
 [Providing feedback](https://personalagentprotocol.org/docs/introduction#feedback) in the
-introduction. To change this repository, see [CONTRIBUTING.md](CONTRIBUTING.md). Contributions are
+introduction. To suggest a change to this repository, open an issue: [CONTRIBUTING.md](CONTRIBUTING.md)
+says why we don't take pull requests. Contributions are
 accepted under the [contribution terms](https://personalagentprotocol.org/license/contributions).
 
 ## License
