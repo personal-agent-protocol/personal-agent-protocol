@@ -52,11 +52,12 @@ MUST NOT list a task both here and in `excluded_tasks`.
 
 </Change>
 
-<Change title="Verification codes across interfaces" sections="Verification Codes">
+<Change title="Operations: one-time codes" sections="Operations 3, Operations 5, Operations 6, Operations 8.1, Operations 8.3">
 
-The optional Verification Codes extension supports account verification across APIs, MCP,
-conversations, and websites. Personal Agents collect codes through trusted UI and submit them
-outside their model context. Verification does not itself approve transactions or operations.
+An operation can list what its approval has to carry in `requires`, an object keyed by kind, and the
+approval answers in `satisfies`. The one kind is `one_time_code`, for a code the Company sent the
+User, such as to verify access to an account. A wrong code returns the same revision, and the
+Personal Agent sends the code from its own code and not through its model.
 
 </Change>
 
