@@ -153,6 +153,11 @@ recognize a key MUST NOT approve the operation, and tells the User to finish ano
 version defines one kind, `one_time_code`: a code the Company sent the User, such as by text or
 email.
 
+A Company MUST include `requires` only when the request's `Poppy-Version` is 1.1 or later ([spec
+3.4](/docs/spec#versions)). A Personal Agent built for version 3 of this extension in 1.0 ignores
+the field, so it would approve without a code. For an earlier request, the Company handles the code
+itself, such as in the conversation, or refuses the request.
+
 ```json label="Operation: Company → Personal Agent"
 {
   "operation_id": "vfy_3Hq8",
@@ -183,9 +188,26 @@ grants, which each Company decides. Because the Company performs only what the a
 describes, approving a verification never authorizes another action, and approving another action
 never counts as a verification.
 
-Sending the code when the Company returns the operation isn't performing the operation. The Company
-sends another code only when the User asks for one, never because a request was retried, and returns
-the operation with a new `revision` when it does.
+Sending the code when the Company returns the operation isn't performing the operation.
+
+Each code belongs to one revision. A revision that requires a `one_time_code` expires when its code
+does: the Company sets `expires_at` to the code's lifetime, so the code has no expiry of its own. A
+new code is a new revision with the same terms, and the Company sends one only in two cases:
+
+- The revision expired. The approval fails check 3 (6), and the Company sends a new code with the
+  new revision.
+- The User asks for a new code, for example when the text never arrived. The Personal Agent sends an
+  approval that names the revision to replace, with `resend` in place of the code:
+
+    ```json label="Excerpt from an approval: Personal Agent → Company"
+    "satisfies": { "one_time_code": { "resend": true } }
+    ```
+
+    The Company returns a new revision with the same terms and sends a new code, or declines the
+    approval (6), for example when it limits how often it sends codes.
+
+A request that names a revision the Company has replaced fails check 3 and gets the current
+revision, and the Company sends no code with it. So a retry never sends a second code.
 
 ## 4. Asking for approval {#approval-required}
 
@@ -463,7 +485,8 @@ approval names the `operation_id` and the `revision`, and says in `approver` how
 - `satisfies`: required when the operation has `requires` (3), with the same keys. For
   `one_time_code`, it is an object with `value`, the code as the User received it, and `source`:
   `user` when the User entered the code, or `agent` when the Personal Agent read it from the User's
-  own texts or email with their permission.
+  own texts or email with their permission. To ask for a new code, it has `resend` set to `true`
+  and neither of those (3).
 
 The Personal Agent MUST NOT put personal data, or anything that identifies the User or their device,
 in `input_type` or `reference`. It SHOULD include `approved_at` and `input_type` with `user`. A
@@ -493,7 +516,8 @@ Poppy-Approval: operation_id="exc_5Rt2", revision="1791487200-k3Jd9Qx2mW8v", app
 ```
 
 `satisfies` isn't a member of the header. Each of its keys is a member instead: `one_time_code` is
-a String with the code, and `source` is a parameter of it:
+a String with the code, and `source` is a parameter of it. To ask for a new code, the member has
+no value and the parameter `resend`, as in `one_time_code;resend`:
 
 ```http label="Request header: Personal Agent → Company"
 Poppy-Approval: operation_id="vfy_3Hq8", revision="1791487200-a8Kd", approver="user", approved_at=1797117300, input_type="typed", one_time_code="482910";source="user"
@@ -620,6 +644,11 @@ response section 4 describes for its reference: the operation, or `invalid_reque
 expired. The Company MUST keep a recorded approval that isn't used up until the approved revision's
 `expires_at`, and MUST NOT apply it to requests from a Session that can't approve the operation.
 
+For a revision with `requires`, the Company makes check 4 at `endpoint` when the approval arrives,
+before it records it. The browser's request carries no code, so when it uses up the recorded
+approval, the Company doesn't make check 4 again. The recorded approval notes that the code passed,
+and MUST NOT contain the code.
+
 **Looking up an approved operation.** Once an operation has a recorded approval, a request to
 `endpoint` with its reference and no approval responds with HTTP 200 and the operation's state in
 `status`: `approved` while the approval waits for the browser's request, `performing` while the
@@ -649,7 +678,8 @@ action, and respond as the first one that fails says, whatever order it makes th
 
 4. The approval satisfies every key in the revision's `requires` (3). For `one_time_code`, the code
    is the one the Company sent. An approval without `satisfies`, or without one of the keys, fails
-   this check.
+   this check. An approval with `resend` (3) isn't checked against the code: the Company replaces
+   the revision or declines the approval.
 
 If every check passes, the Company performs the action and responds as it would have without
 operations, or declines the approval (below). If check 3 fails, it performs nothing and returns the
@@ -659,8 +689,8 @@ the same approval in a loop.
 
 If check 4 fails, the Company performs nothing and returns the same revision, as in section 4. For
 a wrong code, it MAY include `attempts_remaining`. The Personal Agent asks the User again, and MUST
-NOT send the same code twice. Once no attempts remain, the Company declines the approval (below)
-and returns no new revision, because a new one needs a new code.
+NOT send a code again after the Company rejected it. Once no attempts remain, the Company declines
+the approval (below) and returns no new revision, so a Personal Agent can't keep guessing.
 
 ### Declining an approval {#declining-approval}
 
@@ -795,11 +825,20 @@ approved, at most once.
 
 A code is a secret that can be used anywhere the Company accepts it, so what matters is where it can
 go. The Personal Agent's model reads content from Companies and websites, and can be led to send a
-code somewhere else.
+code somewhere else. A Company can also ask for "the code we just sent" to get a code that another
+Company sent.
 
-- The Personal Agent MUST send a code only to the Company that returned the operation, in the
-  approval, from its own code and not through its model. When the User enters the code, the
-  Personal Agent collects it in its own interface, which shows the Company's name and the `hint`.
+- The Personal Agent MUST send a code only to the Company that sent it, in the approval of the
+  operation that requires it. When it fills in a code from the User's texts or email, it's
+  responsible for determining that the code came from that Company.
+- When the User enters the code, the Personal Agent collects it in its own interface, which shows
+  the Company's name and the `hint`, and MUST send it from its own code and not through its model.
+- The Personal Agent SHOULD keep a code it reads from the User's texts or email out of its model's
+  context ([spec 10.2](/docs/spec#secrets)). That isn't always possible when a model reads the
+  message.
+- A Company that texts a code SHOULD use the
+  [origin-bound format](https://wicg.github.io/sms-one-time-codes/) that WebOTP uses, with a last
+  line such as `@example.com #482910`, so the Personal Agent can tell which Company sent it.
 - The code MUST NOT be in message `text`, a URL, MCP tool arguments, or anything the browser sends
   or shows.
 - The Personal Agent and the Company MUST keep codes out of logs, traces, and analytics. The Company

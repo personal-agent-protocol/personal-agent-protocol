@@ -56,8 +56,10 @@ MUST NOT list a task both here and in `excluded_tasks`.
 
 An operation can list what its approval has to carry in `requires`, an object keyed by kind, and the
 approval answers in `satisfies`. The one kind is `one_time_code`, for a code the Company sent the
-User, such as to verify access to an account. A wrong code returns the same revision, and the
-Personal Agent sends the code from its own code and not through its model.
+User, such as to verify access to an account. A Company includes `requires` only for requests in
+version 1.1 or later. Each code belongs to one revision: a wrong code returns the same revision,
+and an expired code or a `resend` returns a new one. The Personal Agent sends a code only to the
+Company that sent it.
 
 </Change>
 
