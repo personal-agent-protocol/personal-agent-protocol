@@ -648,18 +648,19 @@ action, and respond as the first one that fails says, whatever order it makes th
    members. It MAY treat a revision it has replaced with a later one as failing this check.
 
 4. The approval satisfies every key in the revision's `requires` (3). For `one_time_code`, the code
-   is the one the Company sent.
+   is the one the Company sent. An approval without `satisfies`, or without one of the keys, fails
+   this check.
 
 If every check passes, the Company performs the action and responds as it would have without
 operations, or declines the approval (below). If check 3 fails, it performs nothing and returns the
 operation with a revision for what the request asks, as in section 4. A Company MUST NOT answer an
-approval with the revision it names, except for a wrong code, so a Personal Agent never retries the
-same approval in a loop.
+approval with the revision it names, except when check 4 fails, so a Personal Agent never retries
+the same approval in a loop.
 
-If check 4 fails for a wrong code, the Company performs nothing and returns the same revision, as in
-section 4, optionally with `attempts_remaining`. The Personal Agent asks the User again, and MUST
-NOT send the same code twice. Once the revision has expired or no attempts remain, the Company
-declines the approval (below) and returns no new revision, because a new one needs a new code.
+If check 4 fails, the Company performs nothing and returns the same revision, as in section 4. For
+a wrong code, it MAY include `attempts_remaining`. The Personal Agent asks the User again, and MUST
+NOT send the same code twice. Once no attempts remain, the Company declines the approval (below)
+and returns no new revision, because a new one needs a new code.
 
 ### Declining an approval {#declining-approval}
 
