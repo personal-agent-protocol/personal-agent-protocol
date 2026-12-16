@@ -719,8 +719,9 @@ got with it (4.4). The Company decides for each token whether to bind it, and re
 that doesn't accept DPoP. A signed-in
 request also carries the Session header (5.2), whose `ath` covers the access token.
 
-**Tokens for one service.** By default, one access token works at all of a Company's services. A
-service that accepts only tokens issued for it says so in its protected resource metadata ([RFC
+**Tokens for one service.** The default access token is issued for a resource the Company's
+services share, usually `https://{organization.domain}`. A service that accepts only tokens
+issued for it says so in its protected resource metadata ([RFC
 9728](https://www.rfc-editor.org/rfc/rfc9728)), with a `resource` other than
 `https://{organization.domain}`, as MCP servers do (section 7). The domain's own metadata (3.2) is
 for finding the issuer, and doesn't make any service need its own tokens.
@@ -755,7 +756,8 @@ for finding the issuer, and doesn't make any service need its own tokens.
   leave a service out, for every Personal Agent or by `client_id`, as it can limit scopes (4.7). It
   returns `invalid_target` for a `resource` it doesn't serve or doesn't offer the Personal Agent,
   which then doesn't use that service signed in.
-- The Company accepts a token issued for a `resource` only at that service.
+- A service that requires its own tokens accepts only tokens issued for its `resource`. Other
+  services accept the default token.
 - A service that gets a token not issued for it returns `invalid_token` with `resource_metadata` in
   its challenge (RFC 9728 §5.1), so a Personal Agent with stale metadata learns about it.
 
@@ -777,6 +779,10 @@ Scopes say what account access a sign-in grants. Each Company defines its own sc
 `orders:read`, `orders:write`, and `addresses`, usually the OAuth scopes it already has. The
 protocol defines one, `poppy:browser-sign-in`, which lets the Personal Agent sign its browser in to
 the Company's website (section 6).
+
+A Company recognizes the scopes it offers Personal Agents even when the sign-in request omits
+`resource`. An authorization server that defines scopes per resource can look them up on the
+default resource (4.5). This doesn't limit the resources the sign-in covers.
 
 - `scopes_supported` in the OAuth server metadata, in the protected resource metadata of the domain
   the Personal Agent is working with, or in both, lists the scopes the Company supports (3.2). The

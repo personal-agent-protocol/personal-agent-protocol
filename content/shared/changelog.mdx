@@ -125,6 +125,16 @@ event, as the [MCP authorization draft](https://modelcontextprotocol.io/specific
 
 </Change>
 
+<Change title="The default resource" sections="4.5, 4.7">
+
+The default access token is issued for a resource the Company's services share, usually
+`https://{organization.domain}`. Services that require their own tokens accept only tokens issued
+for their own resource. An authorization server can look up scopes on the default resource when a
+sign-in request omits `resource`. The sign-in still covers every resource the Company offers
+Personal Agents.
+
+</Change>
+
 <Change title="Errors fetching service metadata" breaking sections="4.5, guides#company-session-header" issue="96">
 
 Following [RFC 9728 §3.2](https://www.rfc-editor.org/rfc/rfc9728#section-3.2), only HTTP 200 with
