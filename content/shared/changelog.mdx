@@ -64,6 +64,17 @@ MUST NOT list a task both here and in `excluded_tasks`.
 
 </Change>
 
+<Change title="Operations: one-time codes" sections="Operations 3, Operations 5, Operations 6, Operations 8.1, Operations 8.3">
+
+An operation can list what its approval has to carry in `requires`, an object keyed by kind, and the
+approval answers in `satisfies`. The one kind is `one_time_code`, for a code the Company sent the
+User, such as to verify access to an account. A Company includes `requires` only for requests in
+version 1.1 or later. Each code belongs to one revision: a wrong code returns the same revision,
+and an expired code or a `resend` returns a new one. The Personal Agent sends a code only to the
+Company that sent it.
+
+</Change>
+
 ### Minor changes {#v1-1-minor}
 
 <Change title="Terms of service links" sections="3.1, 7, 8.1, guides#agent-interfaces, guides#company-api-descriptions">
