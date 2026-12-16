@@ -831,8 +831,9 @@ Company sent.
 - The Personal Agent MUST send a code only to the Company that sent it, in the approval of the
   operation that requires it. When it fills in a code from the User's texts or email, it's
   responsible for determining that the code came from that Company.
-- When the User enters the code, the Personal Agent collects it in its own interface, which shows
-  the Company's name and the `hint`, and MUST send it from its own code and not through its model.
+- When the User enters the code, the Personal Agent SHOULD collect it in its own interface, which
+  shows the Company's name and the `hint`, and SHOULD send it from its own code and not through its
+  model.
 - The Personal Agent SHOULD keep a code it reads from the User's texts or email out of its model's
   context ([spec 10.2](/docs/spec#secrets)). That isn't always possible when a model reads the
   message.
