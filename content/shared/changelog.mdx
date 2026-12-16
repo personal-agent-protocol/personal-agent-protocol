@@ -105,6 +105,14 @@ logo.
 
 </Change>
 
+<Change title="Same host as `client_id`" sections="4.1, 4.8" issue="145">
+
+`jwks_uri` and each `redirect_uris` entry other than a loopback redirect URI must be on the same
+host as `client_id`, where 1.0 said the same domain without defining it. Hosts are compared after
+lowercasing, and a subdomain is a different host.
+
+</Change>
+
 <Change title="`offline_access`" sections="4.4, 4.7, 4.8, 11">
 
 Some authorization servers issue a refresh token only when the request includes the
@@ -135,6 +143,14 @@ The examples of Session header destinations in 5.2 now name MCP servers: request
 use the `url` of its `mcp` entry in `apis`. This is a clarification with no change in requirements.
 5.2 already requires the header on every request to a listed API, and section 7 already says MCP
 requests carry it.
+
+</Change>
+
+<Change title="`iat` in the future" sections="5.3, guides#agent-session-header" issue="145">
+
+The Session JWT's `iat` acceptance window applies on both sides of the Company's clock, so an `iat`
+further in the future than the window allows fails verification too. The guides suggest that
+personal agents keep their clocks synchronized.
 
 </Change>
 

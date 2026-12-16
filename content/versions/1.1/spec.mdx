@@ -511,12 +511,13 @@ delegations with, and to check where Direct Sign-In may return the User. This fo
 ```
 
 - `client_id` MUST equal the URL the document was fetched from.
-- `jwks_uri` MUST be an HTTPS URL on the same domain as `client_id`. The key set contains only
-  public keys. They sign client assertions, and the delegations that vouch for the keys that sign
-  Session JWTs (5.2).
+- `jwks_uri` MUST be an HTTPS URL on the same host as `client_id`, comparing hosts after
+  lowercasing as [RFC 3986 §6.2.2.1](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.2.1)
+  allows. A subdomain is a different host. The key set contains only public keys. They sign client
+  assertions, and the delegations that vouch for the keys that sign Session JWTs (5.2).
 - `redirect_uris` lists where Direct Sign-In may send the User back to (4.2). Each entry MUST be an
-  HTTPS URL on the same domain as `client_id`, or a loopback redirect URI for an app on the User's
-  computer, as [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252) §7.3 defines.
+  HTTPS URL on the same host as `client_id`, compared as for `jwks_uri`, or a loopback redirect URI
+  for an app on the User's computer, as [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252) §7.3 defines.
 - `poppy` is optional. It lists the versions every install of the Personal Agent implements: in
   `protocol_versions`, one entry for each major version, with the newest minor version every
   install implements, such as `"1.1"`; in `extensions`, each extension's major versions as Strings,
@@ -856,7 +857,7 @@ Poppy's rate limits, and section 3.3 describes `extension_required`.
 
 - **Choices stricter than OAuth:** a `client_id` that is the URL of a client metadata document,
   authenticated with `private_key_jwt` and an assertion addressed to the issuer, with its `jwks_uri`
-  and `redirect_uris` on the `client_id`'s domain (4.1); `revocation_endpoint` and
+  and `redirect_uris` on the `client_id`'s host (4.1); `revocation_endpoint` and
   `grant_types_supported`, including `refresh_token`, in the issuer's metadata (3.2); `iss` in every
   authorization response, exact matching of `redirect_uri` as RFC 9700 requires, and PAR when the
   Company requires it (4.2); RFC 10027's best practices for Device Sign-In, and a check of the
@@ -1149,8 +1150,9 @@ ownership, continuity, or access to state, including creating or continuing a Se
 2. Verifies the JWT's delegation and signature, as Delegated keys (5.2) describes, then `typ`
    and the claims above: `aud` is its Company's identifier, compared character
    for character; `htm` and `htu` match the request as RFC 9449 §4.3 describes for DPoP proofs; and
-   `iat` is within an acceptance window it chooses, such as one minute. The JWT never grants
-   account access, whatever else it contains.
+   `iat` is within an acceptance window it chooses, such as one minute. The window applies on both
+   sides of the Company's clock, so an `iat` further in the future than the window allows fails too.
+   The JWT never grants account access, whatever else it contains.
 3. If the request carries an access token, checks that `ath` matches it, and that the token was
    issued to the same `client_id` as `iss`. Without an access token, `ath` MUST be absent.
 4. Looks up the Session by `client_id`, `sid`, and User ID. An unknown combination starts a

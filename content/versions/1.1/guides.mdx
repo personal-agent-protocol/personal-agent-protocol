@@ -373,6 +373,8 @@ service providers that process it for you.
   carry over, so tell the user if a cart is lost. On `invalid_session`, don't start a new session:
   it would fail the same way. Check the JWT instead, such as its delegation's `exp`, `htu`, and the
   clock.
+- Keep your clock synchronized, such as with NTP. Companies reject a Session JWT whose `iat` is
+  outside their acceptance window in either direction ([5.3](/docs/spec#session-verification)).
 - If a company issues DPoP-bound access tokens, also sign a DPoP proof for each request that carries
   one, and support nonces as [RFC 9449](https://www.rfc-editor.org/rfc/rfc9449) §8 describes. The
   proof and the Session JWT are separate signatures with separate keys
