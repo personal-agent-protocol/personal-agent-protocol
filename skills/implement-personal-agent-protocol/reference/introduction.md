@@ -197,6 +197,7 @@ The spec's authors are working through implementations with several of these par
 - Symphony
 - Synchrony
 - Target
+- Tempo
 - The Knot
 - The Zebra
 - ThredUp
