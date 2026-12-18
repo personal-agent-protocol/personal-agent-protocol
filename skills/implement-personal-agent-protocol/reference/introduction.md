@@ -95,23 +95,29 @@ If you'd like an agent to review the docs, give it the [implementation kit](http
 The spec's authors are working through implementations with several of these partners. Partners that have agreed to be listed, in alphabetical order.
 
 - 1Password
+- Acuity Scheduling
+- Adobe
 - Adyen
 - Affirm
 - Aflac
 - Agoda
 - Aircall
 - Akoya
+- Alpic
 - Atomic
 - Aviva
 - Banco Sabadell
 - Bank of America
 - BBVA
 - Braze
+- Brex
 - Browserbase
 - Checkout.com
 - Chime
 - Cigna
 - Cisco
+- CLEAR
+- Clerk
 - Cloudflare
 - Comcast
 - Cover Genius
@@ -122,6 +128,7 @@ The spec's authors are working through implementations with several of these par
 - Descope
 - DIRECTV
 - EarnIn
+- Elementor
 - ElevenLabs
 - Five9
 - FOX
@@ -139,12 +146,15 @@ The spec's authors are working through implementations with several of these par
 - HelloFresh
 - Hertz
 - Hyatt
+- Incode
 - Infoblox
 - Insurify
 - Intuit
+- Jerry
 - Kernel
 - Kin Insurance
 - Klaviyo
+- Kleio
 - Lemonade
 - Liberty Global
 - Liberty Mutual
@@ -152,6 +162,7 @@ The spec's authors are working through implementations with several of these par
 - Mastercard
 - Mercury
 - Meta
+- Mixpanel
 - Navy Federal Credit Union
 - Neptune Flood
 - NiCE
@@ -163,30 +174,37 @@ The spec's authors are working through implementations with several of these par
 - Ora
 - PayPal/Venmo
 - Persona
+- Pickle
 - Pindrop
 - Ping Identity
 - Plaid
+- Princess Cruises
 - Profound
 - Prosus
 - Remitly
+- RingCentral
 - Rocket
 - Runlayer
 - Salesforce (Fin, Commerce Cloud, and Agentforce)
+- ShipStation Global
 - Shopify
 - Sierra
 - SiriusXM
 - Socure
 - SoFi
+- Squarespace
 - Stripe
 - Symphony
 - Synchrony
 - Target
 - The Knot
 - The Zebra
+- ThredUp
 - Travelers
 - Turkish Airlines
 - Twilio
 - United Airlines
+- Vercel
 - Visa
 - Walmart
 - Wayfair
