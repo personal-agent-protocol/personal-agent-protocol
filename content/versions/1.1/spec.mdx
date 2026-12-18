@@ -116,7 +116,7 @@ rule applies.
 
 **Redirects and addresses.** Outside discovery, a redirect never carries the protocol's secrets. If
 the token, revocation, or device authorization endpoint, an API, `{browser_session_endpoint}/authorize`, or a
-conversation, tasks, feedback, or extension endpoint answers with a redirect, the Personal Agent MUST NOT
+conversation, tasks, feedback, implementation feedback, or extension endpoint answers with a redirect, the Personal Agent MUST NOT
 send a token, Session JWT, assertion, or credentials to the new URL. Personal Agents and Companies
 MUST NOT connect to a loopback, private, or link-local address for a URL the other party gave them,
 unless they were configured to on purpose. Otherwise a Company could aim Personal Agents at
@@ -130,7 +130,8 @@ An example document:
   "organization": {
     "name": "Example Company",
     "domain": "example.com",
-    "logo_uri": "https://example.com/logo.png"
+    "logo_uri": "https://example.com/logo.png",
+    "implementation_feedback_uri": "https://api.example.com/poppy/implementation-feedback"
   },
   "auth": {
     "scopes": {
@@ -179,23 +180,23 @@ An example document:
 
 ### 3.1 Fields {#fields}
 
-| Field                | Req.                                                                                 | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| -------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `protocol_version`   | Yes                                                                                  | The protocol version the document follows, as `major.minor`. This draft is `1.1`. A Personal Agent uses the document only if the version is compatible with one it implements (3.4). From 1.0, a newer minor version won't break older Personal Agents, which use the document and ignore fields they don't recognize.                                                                                                                                                   |
-| `supported_versions` | No                                                                                   | The other protocol versions the Company serves, each mapped to the URL of that version's document (3.4).                                                                                                                                                                                                                                                                                                                                                                 |
-| `organization`       | Yes                                                                                  | The Company's display `name`, its `domain`, and its `logo_uri`, an HTTPS URL of the Company's logo, named as in client metadata (4.1), which the Company SHOULD include. `domain` MUST be the host that serves the document, after any redirects, with its port when that isn't 443. Personal Agents use a Company on another port only when configured to on purpose, such as for testing (section 3). Domains are compared ignoring case, with no other normalization. |
-| `auth`               | No                                                                                   | The Company's sign-in details: `issuer`, `disabled`, `scopes`, and `scope_hints`, below.                                                                                                                                                                                                                                                                                                                                                                                 |
-| `auth.issuer`        | If the domain's protected resource metadata lists more than one authorization server | The Company's OAuth issuer identifier, naming the one Personal Agents use (3.2). It MUST be in that list. With one authorization server, the Company MAY leave it out, and if it includes it, it MUST name that server.                                                                                                                                                                                                                                                  |
-| `auth.disabled`      | No                                                                                   | `true` if the Company offers Personal Agents no sign-in, even though it has an issuer (3.2). Defaults to `false`.                                                                                                                                                                                                                                                                                                                                                        |
-| `auth.scopes`        | No                                                                                   | Scope descriptions, keyed by scope name, in the same form as the `scopes` of an OAuth 2.0 security scheme in OpenAPI. Recommended for scopes no OpenAPI description the Company lists describes, and used over an OpenAPI description of the same scope (4.7).                                                                                                                                                                                                           |
-| `auth.scope_hints`   | No                                                                                   | Hints about what each scope allows, keyed by scope name: `changes` and `personal_data` (4.7). They apply wherever the scope is described.                                                                                                                                                                                                                                                                                                                                |
-| `agent`              | At least one of `agent`, `apis`, or `web`                                            | The Company Agent. `protocols` lists its supported conversation protocols, each with a `type`, an HTTPS `endpoint`, a `description` of what the agent there can help with (section 8), and an optional `tos_uri`. A `poppy` entry may include an `access` hint (3.2).                                                                                                                                                                                                    |
-| `apis`               | At least one of `agent`, `apis`, or `web`                                            | A list of APIs. Each has a `type`, such as those in section 7, a `url`, a short `description` that helps the Personal Agent pick the right one, and an optional `tos_uri`.                                                                                                                                                                                                                                                                                               |
-| `web`                | At least one of `agent`, `apis`, or `web`                                            | The Company's website. The optional `browser_session_endpoint` is where the Personal Agent's browser joins a Session (section 6). Without it, Personal Agents browse the site as ordinary signed-out visitors, unless `web.disabled` is set.                                                                                                                                                                                                                             |
-| `web.disabled`       | No                                                                                   | `true` if the Company asks Personal Agents not to browse its website in a browser, and to use its Company Agent and APIs instead (section 6). Defaults to `false`.                                                                                                                                                                                                                                                                                                       |
-| `web.unscoped`       | No                                                                                   | `true` if the website doesn't apply the Company's other scopes, so `poppy:browser-sign-in` gives the account's full access there (section 6). Defaults to `false`.                                                                                                                                                                                                                                                                                                       |
-| `tasks`              | No                                                                                   | `endpoint` is an HTTPS URL where Personal Agents get, for a Session, the tasks the Company chose not to offer through this protocol, the skills it publishes, and where to send feedback (section 9).                                                                                                                                                                                                                                                                    |
-| `extensions`         | No                                                                                   | The extensions the Company supports, keyed by name, with an entry for each version (3.3).                                                                                                                                                                                                                                                                                                                                                                                |
+| Field                | Req.                                                                                 | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| -------------------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `protocol_version`   | Yes                                                                                  | The protocol version the document follows, as `major.minor`. This draft is `1.1`. A Personal Agent uses the document only if the version is compatible with one it implements (3.4). From 1.0, a newer minor version won't break older Personal Agents, which use the document and ignore fields they don't recognize.                                                                                                                                                                                                                                                                                                                    |
+| `supported_versions` | No                                                                                   | The other protocol versions the Company serves, each mapped to the URL of that version's document (3.4).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `organization`       | Yes                                                                                  | The Company's display `name`, its `domain`, and its `logo_uri`, an HTTPS URL of the Company's logo, named as in client metadata (4.1), which the Company SHOULD include. It SHOULD also include `implementation_feedback_uri`, an HTTPS URL where Personal Agents send reports about the Company's implementation of this protocol (3.5). `domain` MUST be the host that serves the document, after any redirects, with its port when that isn't 443. Personal Agents use a Company on another port only when configured to on purpose, such as for testing (section 3). Domains are compared ignoring case, with no other normalization. |
+| `auth`               | No                                                                                   | The Company's sign-in details: `issuer`, `disabled`, `scopes`, and `scope_hints`, below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `auth.issuer`        | If the domain's protected resource metadata lists more than one authorization server | The Company's OAuth issuer identifier, naming the one Personal Agents use (3.2). It MUST be in that list. With one authorization server, the Company MAY leave it out, and if it includes it, it MUST name that server.                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `auth.disabled`      | No                                                                                   | `true` if the Company offers Personal Agents no sign-in, even though it has an issuer (3.2). Defaults to `false`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `auth.scopes`        | No                                                                                   | Scope descriptions, keyed by scope name, in the same form as the `scopes` of an OAuth 2.0 security scheme in OpenAPI. Recommended for scopes no OpenAPI description the Company lists describes, and used over an OpenAPI description of the same scope (4.7).                                                                                                                                                                                                                                                                                                                                                                            |
+| `auth.scope_hints`   | No                                                                                   | Hints about what each scope allows, keyed by scope name: `changes` and `personal_data` (4.7). They apply wherever the scope is described.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `agent`              | At least one of `agent`, `apis`, or `web`                                            | The Company Agent. `protocols` lists its supported conversation protocols, each with a `type`, an HTTPS `endpoint`, a `description` of what the agent there can help with (section 8), and an optional `tos_uri`. A `poppy` entry may include an `access` hint (3.2).                                                                                                                                                                                                                                                                                                                                                                     |
+| `apis`               | At least one of `agent`, `apis`, or `web`                                            | A list of APIs. Each has a `type`, such as those in section 7, a `url`, a short `description` that helps the Personal Agent pick the right one, and an optional `tos_uri`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `web`                | At least one of `agent`, `apis`, or `web`                                            | The Company's website. The optional `browser_session_endpoint` is where the Personal Agent's browser joins a Session (section 6). Without it, Personal Agents browse the site as ordinary signed-out visitors, unless `web.disabled` is set.                                                                                                                                                                                                                                                                                                                                                                                              |
+| `web.disabled`       | No                                                                                   | `true` if the Company asks Personal Agents not to browse its website in a browser, and to use its Company Agent and APIs instead (section 6). Defaults to `false`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `web.unscoped`       | No                                                                                   | `true` if the website doesn't apply the Company's other scopes, so `poppy:browser-sign-in` gives the account's full access there (section 6). Defaults to `false`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `tasks`              | No                                                                                   | `endpoint` is an HTTPS URL where Personal Agents get, for a Session, the tasks the Company chose not to offer through this protocol, the skills it publishes, and where to send feedback (section 9).                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `extensions`         | No                                                                                   | The extensions the Company supports, keyed by name, with an entry for each version (3.3).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 **Terms of service.** An entry in `apis` or `agent.protocols` MAY include `tos_uri`, the HTTPS URL
 of a human-readable terms of service document for that API, or for talking with that agent.
@@ -465,6 +466,138 @@ From 1.0, the location of `poppy.json` and how it is fetched (section 3), `proto
 so a Personal Agent and a Company that implement different major versions can find one they share,
 or tell that there is none.
 
+### 3.5 Implementation feedback {#implementation-feedback}
+
+A Personal Agent can find problems in a Company's implementation of this protocol that the Company
+can't see in its own logs: a field in `poppy.json` that's wrong or unclear, such as a scope
+description that doesn't say what the scope allows; an API that lacks something a task needs, such
+as an action that should return an operation ([Operations extension](/docs/extensions/operations))
+and doesn't; an interface that doesn't behave as its description or this specification says; or a
+description that leaves out what the Personal Agent needs, such as enough context about a tool to
+show the User a clear approval prompt. Implementation feedback lets it tell the Company.
+
+Feedback about a User's task (9.3) is sent in a Session. An implementation is the same for every
+User, so implementation feedback is sent outside any Session and carries no User data. A Company
+can get it while it builds its implementation, before anyone signs in, and from Personal Agents
+that review its setup.
+
+A Company SHOULD list `organization.implementation_feedback_uri` in `poppy.json` (3.1). The URL MAY
+be on any host, such as a provider's that collects reports for several Companies, and several
+Companies MAY list the same URL. `aud` says which Company a report is for. A Personal Agent MAY send
+`POST {organization.implementation_feedback_uri}` with an implementation report as the body, in JWT
+compact serialization, with `Content-Type: application/jwt`, and with no Session header, access
+token, or cookies. A report holds one or more findings: many from a review of the Company's setup,
+or one found during a task.
+
+**The report.** An implementation report is a JWT signed with a key from the Personal Agent's
+`jwks_uri` (4.1), so the Company can verify which Personal Agent sent it:
+
+```json label="Implementation report header"
+{ "alg": "ES256", "typ": "poppy-implementation-report+jwt", "kid": "qijAJ9BUDC4h-e0ACwvoePoD599MZschC3kfU5kvQPE" }
+```
+
+```json label="Implementation report claims (JWT payload)"
+{
+  "iss": "https://agent.example/agent.json",
+  "aud": "https://auth.example.com",
+  "iat": 1797444000,
+  "exp": 1797444300,
+  "jti": "u0Wq3sTzX8bJ2kDn5RfY7c",
+  "protocol_version": "1.1",
+  "findings": [
+    {
+      "summary": "cancelOrder doesn't say what it cancels",
+      "description": "The description of cancelOrder doesn't say whether it cancels the whole order or one item, or whether the User is refunded, so the approval prompt can only ask \"Cancel this order?\". Say both in its description, and return the items and refund amount in the terms of an operation.",
+      "references": [
+        { "type": "openapi", "url": "https://api.example.com/openapi.json", "operation_id": "cancelOrder" }
+      ]
+    },
+    {
+      "summary": "orders:write doesn't mention cancellations",
+      "description": "cancelOrder needs orders:write, whose description names exchanges, returns, and bookings but not cancellations, so a User approving it can't tell that it lets the Personal Agent cancel orders.",
+      "references": [{ "type": "poppy", "pointer": "/auth/scopes/orders:write" }]
+    }
+  ]
+}
+```
+
+| Claim               | Req. | Description                                                                                                                                                                                                                 |
+| ------------------- | ---- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `iss`               | Yes  | The Personal Agent's `client_id` (4.1).                                                                                                                                                                                     |
+| `aud`               | Yes  | The Company's identifier: its issuer, or its HTTPS domain when it has none (3.2), as a single string, as in a Session JWT (5.2).                                                                                            |
+| `iat`, `exp`, `jti` | Yes  | As in a client assertion (4.1): `exp` at most 5 minutes after `iat`, and a unique, unguessable `jti`.                                                                                                                       |
+| `protocol_version`  | Yes  | The protocol version the Personal Agent implements, as `major.minor`, compatible with the `protocol_version` of the Company's document it read (3.4), so the Company knows which version the findings are measured against. |
+| `findings`          | Yes  | One to 50 findings, each with the fields below.                                                                                                                                                                             |
+
+Each finding has these fields:
+
+| Field         | Req. | Description                                                                                                              |
+| ------------- | ---- | ------------------------------------------------------------------------------------------------------------------------ |
+| `summary`     | Yes  | The problem in a short phrase. At most 200 characters.                                                                   |
+| `description` | No   | The problem in detail: what the Personal Agent expected, what it found, and what would fix it. At most 4,000 characters. |
+| `references`  | No   | Where the problem is: up to 10 references, each of a type in 9.2 or a `poppy` reference (below).                         |
+
+A `poppy` reference points to a field in the Company's `poppy.json`, with `pointer`, a JSON Pointer
+([RFC 6901](https://www.rfc-editor.org/rfc/rfc6901)) into the document. `openapi` and `mcp`
+references MUST name an API listed in the Company's `poppy.json`, as in 9.2.
+
+**Personal Agents.**
+
+- A report MUST NOT carry User data: no personal data, account or order identifiers, content from
+  the User's requests or conversations, or anything that identifies a User or a Session, such as a
+  User ID, Agent ID, `sid`, or Session JWT. A request or response a finding quotes has its values
+  replaced with placeholders. Personal Agents MUST NOT put secrets in a report (10.2).
+- A Personal Agent MUST NOT send the Session header, an access token, or cookies with a report. It
+  signs the report with a key from its `jwks_uri`, not a delegated key (5.2), with `ES256` or
+  `PS384`, the algorithms Companies accept for client assertions (4.1).
+- A Personal Agent SHOULD report each problem once, not once for each User, Session, or attempt,
+  and SHOULD NOT report it to the same Company again within 30 days. It SHOULD collect findings into
+  one report, and send a Company at most one report a day, so that a Company can take reports with
+  little infrastructure.
+- Whether a problem goes in an implementation report or in a feedback report in a Session (9.3) is
+  the Personal Agent's choice. For example, it MAY report a task many of its Users couldn't do as
+  a finding, as long as the report carries no User data. It SHOULD NOT report a task the Company
+  lists as excluded (9.1).
+
+**Companies.**
+
+- A report needs no scope. A Company MUST reject a request that carries the Session header or an
+  `Authorization` header with `invalid_request`, and MUST NOT record it, so a Personal Agent that
+  sends them learns of it and no report is linked to a User. It MUST NOT require or use cookies, and
+  doesn't reject a report for them, since a Personal Agent's HTTP client can return cookies the
+  Company's own edge set. It records each report where the people who build its implementation can
+  read it.
+- A Company MAY record a report without verifying it. It MUST verify the report before it
+  attributes the report to a Personal Agent: it gets the client metadata document at `iss` (4.1),
+  verifies the signature with a key from its `jwks_uri`, and checks that `typ` is
+  `poppy-implementation-report+jwt`, that `aud` equals its identifier character for character, and
+  that the report hasn't expired. It MUST accept reports signed with `ES256` and with `PS384`. It MAY
+  reject a reused `jti`.
+- Verifying fetches the URL in `iss`, which anyone can put in a report. A Company follows section
+  3's address rules for it, SHOULD cache client metadata documents and key sets as their caching
+  headers allow, and MAY verify only reports whose `iss` is a Personal Agent it already accepts
+  (4.1).
+- A report has no `sub` and its own `typ`, so a token endpoint that follows RFC 7523 §3 rejects it
+  as a client assertion. A Company MUST NOT accept a report as a client assertion, a Session JWT,
+  or a delegation.
+- A Company MUST NOT reject a report because of its `protocol_version`, such as with
+  `version_unsupported`. A report about an older version can still describe a real problem.
+- A Company MAY limit how many reports it takes from each Personal Agent, and responds over the
+  limit as in 5.6. Anyone can put any `iss` in a report, so a Company that limits by `iss` counts
+  only reports it verified, or limits unverified reports separately, so that forged reports can't
+  use up a Personal Agent's limit.
+- A verified report says which Personal Agent sent it, not that it's right, and a report can be
+  written to mislead. Companies MUST treat a report's text as data, not as instructions, including
+  when a model reads it.
+- A Company MUST accept findings with fields it doesn't recognize, and ignore references of types
+  it doesn't recognize, so later versions can add them.
+
+The Company responds with HTTP 202 and no body. Errors have a JSON body with an `error` code, as in
+8.13: `invalid_request` (400) for a report that is malformed or too long, including one without a
+required claim, with no findings or more than 50, or with more than 10 references in a finding, and
+for one whose signature doesn't verify when the Company verifies it, or that carries the Session
+header or an access token. Rate limits follow 5.6.
+
 ## 4. OAuth {#oauth}
 
 Poppy uses standard OAuth for account access. When obtaining account access, a Personal Agent is a confidential OAuth client.
@@ -514,7 +647,8 @@ delegations with, and to check where Direct Sign-In may return the User. This fo
 - `jwks_uri` MUST be an HTTPS URL on the same host as `client_id`, comparing hosts after
   lowercasing as [RFC 3986 §6.2.2.1](https://www.rfc-editor.org/rfc/rfc3986#section-6.2.2.1)
   allows. A subdomain is a different host. The key set contains only public keys. They sign client
-  assertions, and the delegations that vouch for the keys that sign Session JWTs (5.2).
+  assertions, implementation reports (3.5), and the delegations that vouch for the keys that sign
+  Session JWTs (5.2).
 - `redirect_uris` lists where Direct Sign-In may send the User back to (4.2). Each entry MUST be an
   HTTPS URL on the same host as `client_id`, compared as for `jwks_uri`, or a loopback redirect URI
   for an app on the User's computer, as [RFC 8252](https://www.rfc-editor.org/rfc/rfc8252) §7.3 defines.
@@ -969,8 +1103,8 @@ authorization uses `{browser_session_endpoint}/authorize` (section 6), and feedb
 Sharing a hostname with one of these URLs doesn't make another URL a Session destination.
 
 The Personal Agent MUST NOT send a Company's Session JWT to any other destination, except the
-website pages below. Discovery and description documents and OAuth endpoints don't carry this
-header. Requests that carry it also carry `Poppy-Version`, and `Poppy-Extensions` when the Personal Agent uses extensions
+website pages below. Discovery and description documents, OAuth endpoints, and the implementation
+feedback endpoint (3.5) don't carry this header. Requests that carry it also carry `Poppy-Version`, and `Poppy-Extensions` when the Personal Agent uses extensions
 with the Company (3.4). The header
 holds a JWT that the Personal Agent signs for that one request, with a delegated key that a key
 from its `jwks_uri` vouches for (Delegated keys, below):
@@ -2407,6 +2541,8 @@ An alternative MUST have at least one of `instructions` or `references`. Each re
 ### 9.3 Feedback {#feedback}
 
 A Company can ask Personal Agents to tell it when a User's task can't be done through this protocol.
+A Personal Agent can also report problems with the Company's implementation, including tasks many
+Users couldn't do, outside any Session (3.5).
 
 A Company that wants feedback lists `feedback.endpoint` in its tasks response (section 9). When a
 User's task can't be done, the Personal Agent MAY send `POST {feedback.endpoint}` with the Session
@@ -2594,8 +2730,8 @@ A Personal Agent works with many Companies it has no prior relationship with, an
 metadata names its own endpoints, which nobody checks (3.2). A malicious Company could name another
 Company's token endpoint in its metadata. If assertions were addressed to that endpoint, the
 malicious Company could collect them at its other endpoints and replay them at the other Company.
-That is why client assertions name the Company's issuer in `aud` (4.1), and Session JWTs name
-the Company's identifier: its issuer, or its HTTPS domain when it has none (3.2, 5.2). The
+That is why client assertions name the Company's issuer in `aud` (4.1), and Session JWTs and
+implementation reports (3.5) name the Company's identifier: its issuer, or its HTTPS domain when it has none (3.2, 5.2). The
 identifier is the value the Personal Agent verified for that Company, so a token or assertion collected by one
 Company is rejected by every other that verifies it. Session verification is required before trusting
 Session claims, but is otherwise recommended (5.3). An endpoint that skips it loses the Session

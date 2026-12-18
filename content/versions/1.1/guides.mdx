@@ -634,6 +634,14 @@ When a company offers the [Mediated Sign-In extension](/docs/extensions/mediated
 - When the task matches one in `feedback.tasks`, report its ID instead of describing it. You can
   gather the IDs from a Session into one report, but send it before the Session ends
   ([9.3](/docs/spec#feedback)).
+- When a company's implementation itself gets in your way, such as a vague scope description in
+  `poppy.json`, a tool description too vague to show the user a clear approval prompt, or an action
+  that should return an operation and doesn't, send an implementation report to
+  `organization.implementation_feedback_uri` ([3.5](/docs/spec#implementation-feedback)). Sign it with a key
+  from your `jwks_uri`, not a delegated key. Send each problem once, with no user data, and replace
+  values in any request or response you quote with placeholders.
+- When you review a company's Poppy setup, send what you find as one implementation report with a
+  finding for each problem, so the company sees it in the same place as reports from live traffic.
 - When you skip a company's skill index, or a skill in it, because you don't recognize its
   `$schema` or `type`, say so to the user if it matters for the task, so they know the company's
   guidance wasn't used ([9.4](/docs/spec#agent-context)).
@@ -1423,6 +1431,14 @@ accepting the message, or depend on OAuth libraries reading a challenge from a s
   ([9.3](/docs/spec#feedback)). If your APIs also serve clients that don't read `poppy.json` and
   you keep a feedback operation for them, say in its description that personal agents use
   `feedback.endpoint`. Ideally both feed the same place.
+- List `organization.implementation_feedback_uri` in `poppy.json`, ideally from your first integration
+  build, so personal agents can tell you where your `poppy.json`, APIs, and descriptions fall short
+  ([3.5](/docs/spec#implementation-feedback)). It can be a log: accept the report, return 202, and
+  store it where the people building your implementation read it. Decode the JWT to read it.
+- Verify a report before you attribute it to a personal agent: fetch the client metadata document
+  at `iss` and check the signature, `typ`, `aud`, and expiry as you do for client assertions
+  ([3.5](/docs/spec#implementation-feedback)). A verified report tells you who sent it, not that
+  it's right. Treat its text as untrusted input if a model reads it.
 
 ### Operations {#company-operations}
 
