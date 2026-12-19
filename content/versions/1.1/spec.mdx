@@ -92,7 +92,9 @@ HTTPS, where `{domain}` is the Company's domain or a subdomain it controls.
 MUST follow redirects, and every redirect MUST be to an HTTPS URL. A redirect MAY go to another
 host, but Personal Agents MUST use the document only when the last URL's path is exactly
 `/.well-known/poppy.json` and it has no query. Otherwise anyone who can serve a file from some path
-on a domain, such as an upload, could redirect to it and have it speak for that domain.
+on a domain, such as an upload, could redirect to it and have it speak for that domain. A
+response whose body isn't a JSON object, such as an HTML page, means the domain has no
+`poppy.json`. A Company SHOULD serve the document as `application/json`.
 
 **Which Company a document speaks for.** A `poppy.json` speaks for the host that serves it at the
 well-known path, after any redirects, so a Company that uses a provider has the provider serve it on

@@ -77,6 +77,14 @@ Company that sent it.
 
 ### Minor changes {#v1-1-minor}
 
+<Change title="Non-JSON `poppy.json` responses" sections="3" issue="122">
+
+A response to the well-known URL whose body isn't a JSON object, such as an HTML page with HTTP
+200, means the domain has no `poppy.json`. A Company SHOULD serve the document as
+`application/json`.
+
+</Change>
+
 <Change title="Terms of service links" sections="3.1, 7, 8.1, guides#agent-interfaces, guides#company-api-descriptions">
 
 An entry in `apis` or `agent.protocols` can link its terms of service in an optional `tos_uri`,
