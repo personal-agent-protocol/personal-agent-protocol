@@ -685,8 +685,11 @@ When you support the [Operations extension](/docs/extensions/operations):
 - For a recurring action with fixed terms, such as a weekly transfer, a company's own feature, such
   as a scheduled transfer, set up with one approval, can replace approving every use.
 - After a request with an approval times out or gets a 503, send it again with the same approval,
-  waiting for `Retry-After` if there is one. Don't approve the action again, or ask the user to,
-  until you know whether it happened ([Operations 7](/docs/extensions/operations#at-most-once)).
+  waiting for `Retry-After` if there is one, and before the revision's `expires_at`, while the
+  company still remembers whether it performed the operation. If you still don't know, don't assume
+  it didn't happen: approving it again could perform it twice
+  ([Operations 7](/docs/extensions/operations#at-most-once)). Check another way where you can, such
+  as through the company's other API or MCP tools, or tell the user it may or may not have happened.
 - On a website, watch the responses your browser gets for `Poppy-Operation`, in the software that
   drives the browser, not the model. Use its `sid` to find your session and the company, ignore a
   header whose `sid` isn't a session you joined that browser to, and send the reference to that
