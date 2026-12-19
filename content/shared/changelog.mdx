@@ -173,6 +173,14 @@ personal agents keep their clocks synchronized.
 
 </Change>
 
+<Change title="Rate limit response bodies" sections="5.6, Mediated Sign-In 5" issue="87">
+
+A 429 needs no body, and at the token endpoint no OAuth `error` value, so the Personal Agent acts
+on the status code and `Retry-After` alone. Device Sign-In's `slow_down` stays an OAuth error with
+HTTP 400.
+
+</Change>
+
 ### Guides {#v1-1-guides}
 
 Advice that goes with the spec. Guides aren't requirements.

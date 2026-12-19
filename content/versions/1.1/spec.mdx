@@ -1288,7 +1288,10 @@ When a Session continues signed out:
 ([RFC 6585 §4](https://www.rfc-editor.org/rfc/rfc6585#section-4)) with a `Retry-After` header
 ([RFC 9110 §10.2.3](https://www.rfc-editor.org/rfc/rfc9110#section-10.2.3)) when a request goes
 over the limit, on any of its endpoints, APIs, conversations, or website. The Personal Agent MUST wait at least that long before sending the
-request again.
+request again. A 429 needs no body, and at the token endpoint no OAuth `error` value, so the
+Personal Agent acts on the status code and `Retry-After` alone. Device Sign-In's `slow_down` (4.3,
+[RFC 8628 §3.5](https://www.rfc-editor.org/rfc/rfc8628#section-3.5)) stays an OAuth error with
+HTTP 400.
 
 ## 6. Web browsing {#web-browsing}
 
