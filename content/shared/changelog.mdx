@@ -14,6 +14,14 @@ In progress. This list grows, and anything in it can change, until 1.1 is publis
 
 ### Major changes {#v1-1-major}
 
+<Change title="Extension claims in the Session JWT" sections="3.3, 5.2" issue="126">
+
+Extensions can now add claims to the Session JWT, named so they don't collide and held to the same
+privacy rules as the core claims. Companies ignore claims they don't recognize, so extensions and
+later minor versions can add claims without breaking anyone.
+
+</Change>
+
 <Change title="Versions in the client metadata document" sections="3.4, 4.1, guides#agent-versions, guides#company-versions">
 
 A Personal Agent can list the protocol and extension versions every one of its installs implements

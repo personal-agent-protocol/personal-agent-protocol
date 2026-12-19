@@ -381,6 +381,14 @@ Extensions add optional features on top of this protocol. A Company lists the on
 - An extension can define content for conversation messages, which they carry in `extensions`
   (8.4). The extension MUST publish a [JSON Schema](https://json-schema.org/draft/2020-12) for that
   content.
+- An extension can define claims for the Session JWT (5.2). Its claim names start with the
+  extension's name, such as `example.com/gift-wrap/order`, so they don't collide with other
+  extensions' claims or with this protocol's, which have plain names. The Personal Agent sends an
+  extension's claims only in requests that declare the extension. Like the Session JWT's own
+  claims, they MUST NOT contain personal information, or a value that could link the User's
+  Sessions under different User IDs or at different Companies (5.1, 5.2), and they never grant
+  account access (5.3). An extension can require its claims in requests that declare it, and
+  defines the error a Company returns when one is missing or invalid.
 - A Company MAY refuse a request it handles only with an extension that the request doesn't
   declare, in a version the Company lists, unless the request itself uses the extension. It returns
   `extension_required` (HTTP 403) with the extension's name in `extension`, in a JSON body, both at
@@ -1026,7 +1034,8 @@ Authorization: Bearer eyJhbGciOi…Qp4w
 
 The Personal Agent MUST include every claim except `agent_id`, and `ath` when there's no access
 token. It MUST send the same `sub` and `agent_id`, or no `agent_id`, in every Session JWT for a
-Session.
+Session. A Company MUST ignore Session JWT claims it doesn't recognize, such as those an extension
+defines (3.3).
 
 A Session JWT is fresh for each request, so a copied one works only for the same method and URL,
 and only briefly. Its `ath` ties it to the access token, and the access token was issued to the
