@@ -51,7 +51,9 @@ consistently:
   delegation names in `cnf.jwk` ([5.2](/docs/spec#delegated-keys)). Ignore `jku`, `x5u`, and any
   other key embedded in a JWT. DPoP proofs for DPoP-bound access tokens are the one other exception:
   the public key in their `jwk` header is how they work.
-- Check `aud` and `iat`, and `exp` on client assertions and delegations. Session JWTs have no
+- Check `aud` and `iat`, and `exp` on client assertions and delegations. A delegation is used for hours
+  after its `iat`, which can also be rounded down, so check only its `exp` and lifetime, not an
+  `iat` window ([5.2](/docs/spec#delegated-keys)). Session JWTs have no
   `exp`: accept them only within your `iat` window ([5.3](/docs/spec#session-verification)). A
   client assertion has the company's issuer as its `aud`; a Session JWT has the Company's
   identifier (its issuer, or its HTTPS domain without one), never an endpoint URL
@@ -364,8 +366,8 @@ service providers that process it for you.
   user ID only (MUST, [5.2](/docs/spec#delegated-keys)).
 - Get a new delegation before the current one expires. You MUST NOT sign a Session JWT after its
   delegation's `exp` ([5.2](/docs/spec#delegated-keys)). Round its `iat` down, such as to the start of
-  the hour, and set `exp` from the rounded value, so delegations issued together can't be matched by
-  their times. Keep its lifetime to a few hours.
+  the hour, and set `exp` from the rounded value, so its time can't be matched to other logs,
+  such as your signing service's. Keep its lifetime to a few hours.
 - Never expose private keys to a model or to tools a model can call. Sign on the model's behalf in
   code it can't reach.
 - When a request gets `session_ended`, start a new session with a new `sid` and send the request

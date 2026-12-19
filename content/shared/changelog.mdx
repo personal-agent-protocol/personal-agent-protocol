@@ -156,6 +156,15 @@ requests carry it.
 
 </Change>
 
+<Change title="Rounded delegation `iat`" sections="5.2, guides#both-signing, guides#agent-session-header" issue="87">
+
+A Personal Agent may set a delegation's `iat` earlier than the time it signs, such as rounded down
+to the start of the hour, as the guides already recommend, with `exp` still at most 24 hours after
+it. Before, 5.2 defined `iat` as the time the delegation was issued, which a rounded value isn't.
+The guides now say a Company checks a delegation's `exp` and lifetime, not an `iat` window.
+
+</Change>
+
 <Change title="`iat` in the future" sections="5.3, guides#agent-session-header" issue="145">
 
 The Session JWT's `iat` acceptance window applies on both sides of the Company's clock, so an `iat`

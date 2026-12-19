@@ -1091,8 +1091,10 @@ at one Company (10.7).
 - `iss` is the Personal Agent's `client_id`.
 - `cnf.jwk` is the delegated public key, in the confirmation claim of
   [RFC 7800](https://www.rfc-editor.org/rfc/rfc7800). It MUST NOT contain private key members.
-- `iat` and `exp` are when the delegation was issued and when it expires. `exp` MUST be at most 24
-  hours after `iat`. The Personal Agent chooses the lifetime within that limit.
+- `iat` and `exp` are when the delegation was issued and when it expires. The Personal Agent MAY
+  set `iat` earlier than the time it signs, such as rounded down to the start of the hour, so that its
+  time can't be matched to other logs, such as those of the service that signed it. `exp` MUST be at most 24 hours
+  after `iat`. The Personal Agent chooses the lifetime within that limit.
 - `jti` is a unique, unguessable ID for the delegation.
 - The Personal Agent MUST NOT put a User ID, an Agent ID, a Company's issuer, or anything else about
   the User or the Companies they use in a delegation.
