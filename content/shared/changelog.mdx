@@ -83,6 +83,16 @@ Company that sent it.
 
 </Change>
 
+<Change title="Implementation feedback" sections="3, 3.1, 3.5, 4.1, 5.2, 9.3, 10.4, 10.7, guides#agent-excluded-tasks, guides#company-excluded-tasks">
+
+A Company SHOULD list `organization.implementation_feedback_uri` in `poppy.json`, where Personal
+Agents report problems with its implementation as a whole, such as a vague scope description, an
+action that should return an operation, or a tool description too thin for an approval prompt.
+Reports are sent outside any Session, carry no User data, and are signed with a key from the
+Personal Agent's `jwks_uri`.
+
+</Change>
+
 ### Minor changes {#v1-1-minor}
 
 <Change title="Non-JSON `poppy.json` responses" sections="3" issue="122">
